@@ -6,6 +6,11 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-29
+
+- **PR #403**: refactor(flow): share the cfg cross-check, corpus-index checks and gate compile across the bitstream replay drivers
+- **Issue #401** (closed): Share bitstream cfg-readback, verdict, and corpus-index checks in flow/gate_sim_verdict.sh across the four shell replay drivers
+
 ### 2026-11-28
 
 - **PR #405**: docs(flow): fix inverted swap index comment, drop RD_TB reference
