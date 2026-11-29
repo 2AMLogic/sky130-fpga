@@ -6,6 +6,13 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-28
+
+- **PR #405**: docs(flow): fix inverted swap index comment, drop RD_TB reference
+- **PR #402**: refactor(flow): key tile-replay route drivers by suite, share helpers
+- **Issue #404** (closed): Fix two stale comments in the tile-replay route-diagnostic helpers (inverted mux index convention, retired RD_TB cross-reference)
+- **Issue #399** (closed): Simplify flow/generated_tile_replay.sh after #260: retire the 12 callback adapters, fold route-suite setup, and share rtl_compile/gen_compile
+
 ### 2026-11-26
 
 - **Issue #65** (closed): README: embed the fleet burndown chart (one line)
