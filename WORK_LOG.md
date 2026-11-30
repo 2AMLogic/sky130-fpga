@@ -6,6 +6,11 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-30
+
+- **PR #410**: refactor(flow): adopt shared replay checks in tile-replay scripts
+- **Issue #409** (closed): Adopt shared gate_sim_verdict.sh and route_diag_helpers.sh checks in flow/generated_tile_replay.sh and flow/gate-sim-routed.sh
+
 ### 2026-11-29
 
 - **PR #403**: refactor(flow): share the cfg cross-check, corpus-index checks and gate compile across the bitstream replay drivers
