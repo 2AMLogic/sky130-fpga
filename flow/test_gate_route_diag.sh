@@ -60,6 +60,23 @@ else bad "negative control"; cat "$BUILD_DIR/neg.out"; fi
 NEG_LOG="$BUILD_DIR/canned_neg.log"; cp "$BUILD_DIR/neg_${RD_BENCH[$S]}_other_source.log" "$NEG_LOG"
 grep -q '^  case R_C_I2_E: [0-9]* mismatches$' "$NEG_LOG" || bad "canned negative log lacks the R_C_I2_E failure line"
 
+# ---- rd_failing_cases (issue #409): the one failing-case list of the per-case
+# diagnostics, shared by the generated-tile replay (LUT basis and the three route
+# suites) and gate_route_diag.sh. It must come from flow/route_diag_helpers.sh
+# alone (a driver that sources only the shared helpers still has it) and list
+# ANY case id: an unexpected failing id -- another prefix, lower case -- must
+# surface against the prediction, never be dropped by a prefix filter. ----
+if bash -c 'source "$1/gate_sim_verdict.sh"; source "$1/route_diag_helpers.sh"; declare -F rd_failing_cases >/dev/null' \
+        _ "$SCRIPT_DIR" 2>/dev/null; then
+    ok "rd_failing_cases is defined by flow/route_diag_helpers.sh alone"
+else bad "rd_failing_cases is not defined by flow/route_diag_helpers.sh alone (a fresh shell, only the shared helpers sourced)"; fi
+fc="$(rd_failing_cases "$NEG_LOG")"
+[[ "$fc" == "R_C_I2_E" ]] || bad "rd_failing_cases: negative log -> '$fc', want R_C_I2_E"
+printf '  case R_C_I2_E: 3 mismatches\n  case r_lower: 1 mismatches\n  case X_no_prefix: 2 mismatches\n  case R_trailing: 1 mismatches (extra)\n' >"$BUILD_DIR/fc.log"
+fc="$(rd_failing_cases "$BUILD_DIR/fc.log")"
+fc_want="$(printf 'R_C_I2_E\nX_no_prefix\nr_lower\n' | sort | xargs)"
+[[ "$fc" == "$fc_want" ]] || bad "rd_failing_cases: ids without the suite prefix must surface -> '$fc', want '$fc_want'"
+
 # ---- manifest defects ----
 d="$(scratch miss)"; sed -i '5d' "$d/cases.txt"
 must_fail "missing case (manifest)" rd_manifest_ok "$S" "$d"

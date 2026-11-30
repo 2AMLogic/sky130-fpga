@@ -19,6 +19,7 @@
 #   rd_cfg_ok <noun> <dir> <list> <log>
 #   rd_cov_ok <suite> <dir> <log>          route suites only; the LUT basis
 #                                           keeps its own address-coverage check
+#   rd_failing_cases <log>                 the sorted ids of the failing cases
 #
 # The caller must source flow/gate_sim_verdict.sh first (bounded runs, verdict
 # classification). Nothing here reads a caller's global: every argument is
@@ -113,3 +114,11 @@ rd_cov_ok() {
     grep -qE "${RD_SUMMARY[$s]//@/$n}" "$log" \
         || { echo "  [$s] coverage summary is not the suite's full $n/$n-route line" >&2; return 1; }
 }
+
+# rd_failing_cases <log>: the sorted, space-separated ids of the cases the bench
+# reported as failing (its "  case <id>: <n> mismatches" lines), which the caller
+# compares against its prediction. ANY id is listed -- no suite's prefix is
+# assumed -- so an unexpected failing id surfaces as a mismatch instead of being
+# dropped by a prefix filter (issue #409; the generated-tile replay's LUT-basis
+# and route mutants and flow/gate_route_diag.sh's negative controls share it).
+rd_failing_cases() { sed -n 's/^  case \([A-Za-z0-9_]*\): [0-9]* mismatches$/\1/p' "$1" | sort | xargs; }

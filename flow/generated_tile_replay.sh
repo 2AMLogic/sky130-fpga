@@ -107,7 +107,6 @@ BS="$REPO/sim/bitstream"
 MAP="$BS/logic4_configmem.map"
 TB="$REPO/sim/tb_logic_tile_bitstream.v"
 TB_NAME=tb_logic_tile_bitstream
-BS_TOOL="$REPO/flow/fasm_to_bitstream.py"
 # shellcheck source=flow/gate_sim_verdict.sh
 source "$REPO/flow/gate_sim_verdict.sh"
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -185,13 +184,13 @@ echo "compiled: generated LOGIC4 (-DGEN_TILE) and design/rtl/logic_tile_routed.v
 # ---- 3. fixture list ---------------------------------------------------------
 FIX="$OUT/fixtures.txt"   # "<dir> <stem> <oracle>"
 { echo "$BS top_io comb"; echo "$BS top_reg reg"; } > "$FIX"
-[[ -s "$BS/corpus/index.txt" ]] || die "missing or empty sim/bitstream/corpus/index.txt"
+gs_corpus_index_ok "$BS/corpus/index.txt" || die "invalid sim/bitstream/corpus/index.txt"
 n_corpus=0
-while read -r stem oracle; do
+while read -r stem oracle extra; do
     [[ -z "$stem" ]] && continue
+    gs_corpus_entry_ok "$BS/corpus" "$stem" "$oracle" "$extra" || die "invalid sim/bitstream/corpus/index.txt entry '$stem'"
     echo "$BS/corpus $stem $oracle" >> "$FIX"; n_corpus=$((n_corpus + 1))
 done < "$BS/corpus/index.txt"
-[[ "$n_corpus" -gt 0 ]] || die "corpus index lists no fixtures"
 pin_cases="$(python3 -I "$REPO/flow/pin_fixtures.py" verify "$BS/pin_experiment" --snapshot-dir "$BS")" \
     || die "pin-experiment fixture verification failed"
 n_pin=0
@@ -289,14 +288,13 @@ diag_drive() {
     echo "  $label diagnostic: PASS on both $gsum; $count/$count routes, readback == python decode for all $count streams on both"
 }
 
-# diag_mutants <suite> <dir> <mut-prefix> <id-prefix> <shown-total> <want-fn> <desc-array> <mutant>...
+# diag_mutants <suite> <dir> <mut-prefix> <shown-total> <want-fn> <desc-array> <mutant>...
 # Every listed mutant must be a one-line mutation of the committed switch matrix,
 # must compile, must give a COMPLETED functional FAIL on exactly the predicted
 # cases, and must leave coverage and readback intact. `status` is set unless all
 # of them are caught -- a timeout, simulator error or missing verdict never
 # counts as caught (issue #157).
 #   <mut-prefix>   the scratch mutant matrix is $OUT/<mut-prefix><mutant>.v
-#   <id-prefix>    case-id prefix in the bench's per-case mismatch lines (R_/C_/O_)
 #   <shown-total>  when non-empty the caught line renders "(<n>/<total>): <ids>";
 #                  step 6 predates that rendering and passes "" so its recorded
 #                  evidence (sim/generated_tile_replay.txt) stays exact
@@ -305,9 +303,9 @@ diag_drive() {
 #                  failure: a mutant the diagnostic cannot see proves nothing.
 #   <desc-array>   name of the associative array <mutant> -> mutation description
 diag_mutants() {
-    local suite="$1" dir="$2" mut_prefix="$3" id_prefix="$4" shown_total="$5" want_fn="$6"
+    local suite="$1" dir="$2" mut_prefix="$3" shown_total="$4" want_fn="$5"
     local label="${DIAG_LABEL[$1]}"
-    local -n desc="$7"; shift 7
+    local -n desc="$6"; shift 6
     local m mvvp mlog mt crc v got want shown n=0
     for m in "$@"; do
         mvvp="$OUT/${suite}_mut_${m}.vvp"; mlog="$OUT/${suite}_mut_${m}.log"
@@ -328,7 +326,7 @@ diag_mutants() {
             echo "$label mutant '$m' (${desc[$m]}): NOT caught (verdict $v; a timeout, simulator error or missing verdict never counts; see $mlog)" >&2
             status=1; continue
         fi
-        got="$(sed -n "s/^  case \(${id_prefix}[A-Z0-9_]*\): [0-9]* mismatches\$/\1/p" "$mlog" | sort | xargs)"
+        got="$(rd_failing_cases "$mlog")"
         if [[ "$got" != "$want" ]]; then
             echo "$label mutant '$m' (${desc[$m]}): failing cases [$got] != predicted [$want]" >&2
             status=1; continue
@@ -378,14 +376,10 @@ while read -r dir stem oracle; do
         echo "  $stem [$oracle]: FAIL (generated=$gv repository=$rv; see $glog, $rlog)" >&2
         tail -n 5 "$glog" >&2; status=1; continue
     fi
-    gcfg="$(grep -o '^CFG=[0-9a-f]*' "$glog" | cut -d= -f2)"
-    rcfg="$(grep -o '^CFG=[0-9a-f]*' "$rlog" | cut -d= -f2)"
-    rec="$(tr -d '\n' < "$dir/$stem.cfg")"
-    py="$(python3 -I "$BS_TOOL" decode "$dir/$stem.bin" --snapshot "$BS/fabric_spec.json")"
-    if [[ -z "$gcfg" || "$gcfg" != "$rec" || "$rcfg" != "$rec" || "$py" != "$rec" ]]; then
-        echo "  $stem [$oracle]: FAIL (cfg: generated ConfigBits=$gcfg repo=$rcfg python=$py recorded=$rec)" >&2
-        status=1; continue
-    fi
+    gs_cfg_ok "$stem [$oracle] (generated)" "$glog" "$dir/$stem.bin" "$dir/$stem.cfg" "$BS/fabric_spec.json" \
+        || { echo "  $stem [$oracle]: FAIL (generated ConfigBits != decoded/recorded cfg)" >&2; status=1; continue; }
+    gs_cfg_ok "$stem [$oracle] (repository)" "$rlog" "$dir/$stem.bin" "$dir/$stem.cfg" "$BS/fabric_spec.json" \
+        || { echo "  $stem [$oracle]: FAIL (repository ConfigBits != decoded/recorded cfg)" >&2; status=1; continue; }
     gs="$(grep -m1 '^PASS' "$glog" | sed 's/^PASS: [^ ]* //')"
     rs="$(grep -m1 '^PASS' "$rlog" | sed 's/^PASS: [^ ]* //')"
     if [[ "$gs" != "$rs" ]]; then
@@ -445,8 +439,8 @@ for m in belcfg ensr_A ensr_B ensr_C ensr_D; do
             *) infra=$((infra + 1)); echo "  mutation '$m' $stem: infrastructure failure (see $log)" >&2 ;;
         esac
         # storage is untouched by a composition mutation: ConfigBits still == recorded
-        c="$(grep -o '^CFG=[0-9a-f]*' "$log" | cut -d= -f2)"
-        [[ "$c" == "$(tr -d '\n' < "$dir/$stem.cfg")" ]] || { echo "  mutation '$m' $stem: ConfigBits readback mismatch" >&2; infra=$((infra + 1)); }
+        gs_cfg_ok "mutation '$m' $stem" "$log" "$dir/$stem.bin" "$dir/$stem.cfg" "$BS/fabric_spec.json" \
+            || { echo "  mutation '$m' $stem: ConfigBits readback mismatch" >&2; infra=$((infra + 1)); }
     done < "$FIX"
     if [[ "$infra" -gt 0 || "${#det[@]}" -eq 0 ]]; then
         echo "mutation '$m' (${MDESC[$m]}): NOT caught (${#det[@]} functional FAILs, $infra infrastructure failures)" >&2
@@ -552,7 +546,7 @@ for m in lutin_C init56 belcfg; do
         echo "basis mutant '$m' (${LBM_DESC[$m]}): NOT caught (verdict $v; a timeout, simulator error or missing verdict never counts; see $mlog)" >&2
         status=1; continue
     fi
-    got="$(sed -n 's/^  case \([A-Za-z0-9_]*\): [0-9]* mismatches$/\1/p' "$mlog" | sort | xargs)"
+    got="$(rd_failing_cases "$mlog")"
     want="$(lbm_expect "$m")"
     if [[ "$got" != "$want" ]]; then
         echo "basis mutant '$m' (${LBM_DESC[$m]}): failing cases [$got] != predicted [$want]" >&2
@@ -595,7 +589,7 @@ declare -A RDM_WANT=(
 )
 # shellcheck disable=SC2317  # reached by name only, through diag_mutants
 rdm_want() { echo "${RDM_WANT[$1]}"; }   # <mutant>: predicted failing route cases
-diag_mutants route "$RD" matrix_mut_ R_ "" rdm_want RDM_DESC C2_ES A0_NW D3_NE
+diag_mutants route "$RD" matrix_mut_ "" rdm_want RDM_DESC C2_ES A0_NW D3_NE
 
 # ---- 7. control-jump directional route diagnostic (issue #181) ---------------
 # Diagnostic assembler-generated streams, NOT mapper output: proves that every
@@ -646,7 +640,7 @@ crm_expect() {
         ALIAS_DC) echo C_EN_C_N C_EN_C_E C_EN_C_S C_EN_C_W C_EN_D_N C_EN_D_E C_EN_D_S C_EN_D_W C_SR_N C_SR_E C_SR_S C_SR_W ;;
     esac | tr ' ' '\n' | sort | xargs
 }
-diag_mutants ctrl "$CR" matrix_mut_ctrl_ C_ 20 crm_expect CRM_DESC EN1_ES EN3_NW SR_ES ALIAS_BA ALIAS_DC
+diag_mutants ctrl "$CR" matrix_mut_ctrl_ 20 crm_expect CRM_DESC EN1_ES EN3_NW SR_ES ALIAS_BA ALIAS_DC
 
 # ---- 8. boundary output-track source diagnostic (issue #180) ----------------
 # Diagnostic assembler-generated streams, NOT mapper output: proves that every
@@ -693,7 +687,7 @@ orm_want() {   # <mutant>: flow/output_route.py's independent predicted failing 
     # shellcheck disable=SC2086
     python3 -I "$REPO/flow/output_route.py" predict "$OR" ${ORM_ARGS[$1]}
 }
-diag_mutants outroute "$OR" matrix_mut_out_ O_ 112 orm_want ORM_DESC N0_AB W3_SD ALIAS_S2S1 ALIAS_N3E3
+diag_mutants outroute "$OR" matrix_mut_out_ 112 orm_want ORM_DESC N0_AB W3_SD ALIAS_S2S1 ALIAS_N3E3
 
 # ---- 9. tile clock and frame forwarding diagnostic (issue #188) ---------------
 # Generated-tile-only companion bench (sim/tb_boundary_fwd.v): the repository
