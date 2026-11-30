@@ -41,7 +41,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `lut_basis.py` | 73-stream LUT-address basis for `sim/tb_lut_basis.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag.py`, `ctrl_route.py`, `output_route.py` | route diagnostic suites for `sim/tb_route_diag.v`, `sim/tb_ctrl_route.v`, `sim/tb_output_route.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag_negative.py` | legal-other-source negative controls N7/N8/N9 for those suites | `gate-sim.yml` |
-| `route_diag_helpers.sh` | sourced helper holding the shared route-diagnostic replay run, cfg readback and coverage check (`rd_run`, `rd_cfg_ok`, `rd_cov_ok`) and the `RD_COUNT` (64 / 20 / 112) / `RD_SUMMARY` contract, sourced by `generated_tile_replay.sh`, `gate-sim-bitstream.sh` and `gate_route_diag.sh` (issue #260) | `gate-sim.yml`, `fabulous-nextpnr.yml` |
+| `route_diag_helpers.sh` | sourced helper holding the shared route-diagnostic replay run, cfg readback, coverage and failing-case checks (`rd_run`, `rd_cfg_ok`, `rd_cov_ok`, `rd_failing_cases`) and the `RD_COUNT` (64 / 20 / 112) / `RD_SUMMARY` contract, sourced by `generated_tile_replay.sh`, `gate-sim-bitstream.sh` and `gate_route_diag.sh` (issues #260, #409) | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `gate-sim-bitstream.sh` | `sim/logic_tile_bitstream_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |
 | `gate_route_diag.sh` | sourced by `gate-sim-bitstream.sh` (`flow/route_diag_helpers.sh` must be sourced first; refuses otherwise); route diagnostic replay (feeds the same ledger) | `gate-sim.yml` |
 | `gate-sim-routed.sh` | `sim/logic_tile_routed_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |

@@ -25,7 +25,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=flow/gate_sim_verdict.sh
-source "$SCRIPT_DIR/gate_sim_verdict.sh"   # wall-clock budget helpers (issue #157)
+source "$SCRIPT_DIR/gate_sim_verdict.sh"   # wall-clock budget helpers (issue #157) and the shared gate-level compile (issue #401)
 # shellcheck source=flow/pdk_root.sh
 source "$SCRIPT_DIR/pdk_root.sh"   # sky130_fd_sc_hd model resolution (issue #375)
 BUILD_DIR="$SCRIPT_DIR/build/gate-sim-routed"
@@ -48,10 +48,8 @@ mkdir -p "$BUILD_DIR"
 echo "=== $(iverilog -V 2>&1 | head -1) ==="
 echo "=== netlist: layout/experimental/logic_tile_routed.synth.v (cells: $(grep -c 'sky130_fd_sc_hd__' "$NETLIST") references) ==="
 
-iverilog -g2012 -s "$TB_NAME" -o "$BUILD_DIR/$TB_NAME.vvp" \
-    "$REPO_ROOT/sim/$TB_NAME.v" "$NETLIST" \
-    "$CELL_DIR/primitives.v" "$CELL_DIR/sky130_fd_sc_hd.v" \
-    2>"$BUILD_DIR/build.log" || { echo "error: compile failed (see $BUILD_DIR/build.log)" >&2; exit 1; }
+gs_gate_compile "$TB_NAME" "$NETLIST" "$BUILD_DIR/$TB_NAME.vvp" "$BUILD_DIR/build.log" "$REPO_ROOT/sim" "$CELL_DIR" \
+    || { echo "error: compile failed (see $BUILD_DIR/build.log)" >&2; exit 1; }
 
 # bounded by SIM_TIMEOUT_SECONDS (issue #157); a timeout fails the script even
 # if a PASS line was printed before it

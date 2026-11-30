@@ -169,14 +169,15 @@ gs_configmem_is_setup_error() {
 }
 
 # ---------------------------------------------------------------------------
-# Shared replay checks of the tb_logic_tile_bitstream drivers (issue #401):
+# Shared replay checks of the tb_logic_tile_bitstream drivers (issues #401/#409):
 # sim/run.sh, flow/gate-sim-bitstream.sh (+ flow/gate_route_diag.sh),
-# sim/pin_fixture_replay.sh and flow/blinky.sh. Each carried its own copy of
-# the loaded-cfg cross-check, the corpus-index validation and the gate-level
-# bench compile, and the copies had drifted: a log without a CFG= line killed
-# five of them inside `grep | cut` under `set -euo pipefail` before their own
-# error branch, none rejected a duplicated CFG= line, and the gate-level ones
-# skipped the python decode. The functions below are the only implementations.
+# sim/pin_fixture_replay.sh, flow/blinky.sh and flow/generated_tile_replay.sh.
+# Each carried its own copy of the loaded-cfg cross-check, the corpus-index
+# validation and the gate-level bench compile, and the copies had drifted: a
+# log without a CFG= line killed five of them inside `grep | cut` under
+# `set -euo pipefail` before their own error branch, none rejected a
+# duplicated CFG= line, and the gate-level ones skipped the python decode.
+# The functions below are the only implementations.
 
 # This file's directory: reaches flow/fasm_to_bitstream.py whatever the
 # caller names its repo root (REPO_ROOT, REPO, HERE).
@@ -249,8 +250,9 @@ gs_corpus_entry_ok() {
 
 # gs_gate_compile <bench> <netlist> <out.vvp> <log> <sim_dir> <cell_dir>: the
 # ONE gate-level bench compile behind `build` in flow/gate-sim-bitstream.sh
-# (bitstream, LUT-basis and corrupted-netlist images) and rd_compile in
-# flow/gate_route_diag.sh: <sim_dir>/<bench>.v as top, <netlist> in place of
+# (bitstream, LUT-basis and corrupted-netlist images), rd_compile in
+# flow/gate_route_diag.sh and the tb_logic_tile_routed compile of
+# flow/gate-sim-routed.sh: <sim_dir>/<bench>.v as top, <netlist> in place of
 # the RTL, the sky130_fd_sc_hd behavioral models of <cell_dir>. Returns
 # iverilog's status and prints nothing -- output and diagnostics go to <log>;
 # the caller names the bench and the log in its own error.

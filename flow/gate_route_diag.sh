@@ -13,9 +13,9 @@
 # netlist. The case manifest must cover the suite's required set exactly once, and the
 # coverage report must be that full set at the suite's absolute size -- never a set
 # re-derived from the manifest, which a shortened manifest and a matching report would
-# satisfy. The run, readback and coverage checks are the ones of flow/
-# route_diag_helpers.sh, shared with the generated-tile replay (#260), and the
-# bench compile is gs_gate_compile of flow/gate_sim_verdict.sh (issue #401,
+# satisfy. The run, readback, coverage and failing-case checks are the ones of
+# flow/route_diag_helpers.sh, shared with the generated-tile replay (#260, #409),
+# and the bench compile is gs_gate_compile of flow/gate_sim_verdict.sh (issue #401,
 # shared with the bitstream and LUT-basis builds); only the generation and
 # the gate-level orchestration live here.
 # Zero delay (the benches' `#1` settle steps are a simulation convention).
@@ -82,10 +82,6 @@ rd_compile() {
     local s="$1" log="$BUILD_DIR/${RD_BENCH[$1]}_build.log"
     gs_gate_compile "${RD_BENCH[$s]}" "$2" "$3" "$log" "$REPO_ROOT/sim" "$CELL_DIR" \
         || { echo "error: [$s] compile of the gate-level ${RD_BENCH[$s]} bench failed (see $log)" >&2; return 1; }
-}
-
-rd_failing_cases() {  # <log>: sorted ids of the cases the bench reported as failing
-    sed -n 's/^  case \([A-Za-z0-9_]*\): [0-9]* mismatches$/\1/p' "$1" | sort | xargs
 }
 
 # rd_check <suite> <dir> <log>: run and require a completed PASS, exact coverage and readback
