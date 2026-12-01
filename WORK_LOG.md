@@ -8,6 +8,7 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ### 2026-11-30
 
+- **Issue #406** (closed): Guide WORK_PLAN docs PRs can never satisfy the Judge #15220 fast-path receipt: no renderer or receipt tooling exists in this repo
 - **PR #410**: refactor(flow): adopt shared replay checks in tile-replay scripts
 - **Issue #409** (closed): Adopt shared gate_sim_verdict.sh and route_diag_helpers.sh checks in flow/generated_tile_replay.sh and flow/gate-sim-routed.sh
 
