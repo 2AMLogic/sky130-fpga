@@ -8,7 +8,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T04:59:15Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T09:10:15Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -32,7 +32,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#426**: Consolidate LUT-basis coverage check and step-5 replay scaffolding into flow/route_diag_helpers.sh and flow/generated_tile_replay.sh
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -44,7 +44,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#429**: Share open-flow synthesis, snapshot, and bit_gen cross-check helpers across nextpnr.sh, bitstream.sh, and blinky.sh
+_None._
 
 ## PRs Awaiting Review
 
@@ -81,8 +81,8 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 3 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
