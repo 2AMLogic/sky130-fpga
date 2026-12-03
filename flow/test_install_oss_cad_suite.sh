@@ -11,6 +11,7 @@
 # re-extraction from a cached archive without a refetch, and the yosys /
 # nextpnr version guard. Stub uv and bitstream.sh also exercise FABulous
 # installation and the prerequisite runner used by the experiment drivers.
+# Model, synthesis, snapshot and bitstream checks use local stub tools.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The fixture runs its own executables. Use the flow scratch tree by default
@@ -298,5 +299,122 @@ out="$(PATH="$prereq_bin" "$flow/pin_experiment.sh" 2>&1)"; rc=$?
 expect "missing tool exits 2" 2 "$rc"
 expect "missing tool names the experiment" "error: vvp not found on PATH; experiment NOT RUN" "$out"
 expect "missing tool skips bitstream" 0 "$(wc -l <"$ATTEMPTS")"
+
+# --- model generation and registered synthesis in the scratch checkout
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$flow/install_oss_cad_suite.sh"
+cat >"$flow/fabulous.sh" <<'S'
+#!/usr/bin/env bash
+[[ $FABULOUS_SKIP_TILE_REPLAY == 1 ]] || exit 2
+echo 'model start'
+for n in {1..20}; do echo "model line $n" >&2; done
+exit "${MODEL_RC:-0}"
+S
+chmod +x "$flow/fabulous.sh"
+out="$(run_fabulous_model model.log 2>&1)"; rc=$?
+expect "model succeeds quietly" "0:" "$rc:$out"
+expect "model captures stdout" "model start" "$(head -1 "$flow/build/model.log")"
+out="$(MODEL_RC=3 run_fabulous_model failed.log "$T/model logs" 2>&1)"; rc=$?
+expect "model failure exits 1" 1 "$rc"
+expect "model failure prints only the last 20 lines" \
+    "$(echo 'flow/fabulous.sh failed:'; printf 'model line %s\n' {1..20})" "$out"
+
+cat >"$STUBS/yosys" <<'PY'
+#!/usr/bin/env python3
+import shlex, sys
+from pathlib import Path
+
+quiet, command, script, src = sys.argv[1:]
+args = shlex.split(script)
+assert (quiet, command) == ("-q", "-p")
+assert args[:6] == ["synth_fabulous", "-top", "top", "-ff", "$_SDFFE_PP0P_", "x"]
+assert args[-2] == "-json"
+Path(args[-1]).write_bytes(Path(src).read_bytes())
+PY
+chmod +x "$STUBS/yosys"
+src="$T/top.v"; netlist="$T/top.json"
+echo '{"modules":{"top":{"ports":{"clk":{"bits":[4]},"en":{"bits":[5]}},"cells":{"ff":{"connections":{"EN":[5]}}}}}}' >"$src"
+out="$(synth_fabulous_reg "$src" "$netlist" "$T" 2>&1)"; rc=$?
+expect "registered synthesis succeeds" 0 "$rc"
+expect "clock strip log matches baseline" "stripped the unconnected top-level port clk (implicit UserCLK)" "$(tail -1 <<<"$out")"
+python3 - "$src" "$netlist" <<'PY'
+import json, sys
+expected = json.load(open(sys.argv[1]))
+del expected["modules"]["top"]["ports"]["clk"]
+assert json.load(open(sys.argv[2])) == expected
+PY
+expect "only the clk port was stripped" 0 "$?"
+sed 's/"EN":\[5\]/"EN":[4]/' "$src" >"$T/connected.v"
+out="$(synth_fabulous_reg "$T/connected.v" "$T/rejected.json" "$T" 2>&1)"; rc=$?
+expect "connected clk rejected" 1 "$rc"
+[[ "$out" == *"clk is connected to a cell"* && ! -e "$T/rejected.json" ]]
+expect "connected clk diagnosed before writing netlist" 0 "$?"
+
+# --- check the venv snapshot arguments and the data passed between the
+# summary, assembler and independent bit_gen. Keep tool output observable.
+build="$T/alternate build"; output="$T/streams"
+venv_bin="$build/fab-venv/bin"
+mkdir -p "$venv_bin" "$output"
+cat >"$venv_bin/python" <<'S'
+#!/usr/bin/env bash
+if [[ $1 == -c && $2 == *'m.version("fabulous-fpga")'* ]]; then echo test-version; else printf '%s\n' "$@"; fi
+S
+chmod +x "$venv_bin/python"
+spec="$build/fabulous-run/.FABulous/bitStreamSpec.bin"
+out="$(snapshot_fabulous_model "$T/pips.txt" "$output" "$build")"; rc=$?
+expect "snapshot succeeds" 0 "$rc"
+expect "snapshot uses generated inputs and installed version" \
+    "$(printf '%s\n' "$flow/fasm_to_bitstream.py" snapshot --spec "$spec" \
+    --configmem "$build/fabulous-run/Tile/LOGIC4/LOGIC4_ConfigMem.v" --pips "$T/pips.txt" \
+    --out "$output" --fabulous-version test-version)" "$out"
+
+cat >"$flow/fasm_to_bitstream.py" <<'PY'
+import sys
+from pathlib import Path
+
+cmd, *args = sys.argv[1:]
+if cmd == "summary":
+    post, flag, mapped = args
+    assert flag == "--out"
+    Path(mapped).write_bytes(Path(post).read_bytes())
+elif cmd == "assemble":
+    opts = dict(zip(args[::2], args[1::2]))
+    assert Path(opts["--mapped"]).read_text() == "routed\n"
+    assert Path(opts["--snapshot"]).read_text() == "snapshot\n"
+    assert Path(opts["--fasm"]).read_text() == "full fasm\n"
+    Path(opts["--filtered-fasm"]).write_text("logic only\n")
+    Path(opts["--out"] + ".bin").write_bytes(b"bits")
+else:
+    sys.exit(2)
+PY
+cat >"$venv_bin/bit_gen" <<'S'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == genBitstream && $(cat "$2") == 'logic only' && $(cat "$3") == 'spec' ]]
+echo 'bit_gen stdout'
+echo 'bit_gen stderr' >&2
+printf '%s' "${GEN_BYTES:-bits}" >"$4"
+exit "${GEN_RC:-0}"
+S
+chmod +x "$venv_bin/bit_gen"
+mkdir -p "$(dirname "$spec")"
+echo spec >"$spec"; echo snapshot >"$T/snapshot.json"
+echo routed >"$T/routed.json"; echo "full fasm" >"$T/input.fasm"
+assemble_test() {
+    assemble_and_compare_bitgen demo "$T/routed.json" "$T/input.fasm" "$T/snapshot.json" "$output" "$build"
+}
+out="$(assemble_test 2>&1)"; rc=$?
+expect "matching bitstreams pass" 0 "$rc"
+expect "passing comparison prints byte identity and digest" \
+    "$(echo "bit_gen genBitstream (FABulous) output is byte-identical to the assembler's (demo.bin)"
+       echo "demo.bin sha256 $(printf bits | sha256sum | cut -d' ' -f1)")" "$out"
+out="$(GEN_RC=37 assemble_test 2>"$T/bit_gen.err")"; rc=$?
+expect "bit_gen failure preserves exit status" 37 "$rc"
+expect "bit_gen failure omits success output" "" "$out"
+expect "bit_gen failure surfaces both streams on stderr" $'bit_gen stdout\nbit_gen stderr' "$(cat "$T/bit_gen.err")"
+out="$(GEN_BYTES=bad assemble_test 2>&1)"; rc=$?
+expect "different bytes fail comparison" 1 "$rc"
+[[ "$out" != *"byte-identical"* ]]
+expect "mismatch omits success message" 0 "$?"
 
 exit "$rc_all"

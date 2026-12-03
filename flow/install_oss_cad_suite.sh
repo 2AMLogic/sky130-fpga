@@ -1,63 +1,30 @@
 #!/usr/bin/env bash
 # flow/install_oss_cad_suite.sh
 #
-# Shared open-flow setup. Source flow/tool_versions.sh before using either
-# installer. run_bitstream_prereq needs only the tools on PATH.
-#
-# Pinned YosysHQ OSS CAD Suite (issue #350):
-# flow/nextpnr.sh, flow/blinky.sh and .github/workflows/fabulous-nextpnr.yml
-# each used to keep their own copy of the same download / sha256-verify /
-# extract / .pin-stamp sequence (plus the yosys/nextpnr version check), so a
-# change to the tool bundle's contents had three places to land. Source this
-# file after flow/tool_versions.sh (the pins live there) and call
-# install_oss_cad_suite at the point in the caller's own order where the
-# tools must be on PATH:
+# Shared open-flow setup, mapping and bitstream checks. Source the pins before
+# either installer. Tools and scratch output default to flow/build/.
+# nextpnr.sh and blinky.sh share model generation and registered synthesis.
+# bitstream.sh and blinky.sh share the model snapshot and bit_gen comparison.
 #
 #   source "$REPO/flow/tool_versions.sh"
 #   source "$REPO/flow/install_oss_cad_suite.sh"
 #   install_oss_cad_suite                # optional arg: build dir
 #
-# What one call does (the sequence every caller used to repeat):
-#   1. Reuses an already-unpacked tree at <build>/oss-cad-suite/ iff
-#      nextpnr-generic is executable there, its .pin stamp matches
-#      RECORDED_OSS_CAD_SHA256 and -- when the tarball is still in
-#      <build>/dl/ -- the tarball re-verifies against that sha256. A tree
-#      with a matching stamp is reused even with the archive absent, so an
-#      unpacked install keeps working offline.
-#   2. Otherwise fetches the pinned release tarball into <build>/dl/. A
-#      byte-valid cached copy is kept; a missing or corrupt one is
-#      re-downloaded and re-verified BEFORE anything is unpacked, so a
-#      poisoned cache entry cannot clobber a valid unpacked tree.
-#   3. Extracts the tool subset (bin, lib, libexec, share/yosys,
-#      share/nextpnr, etc) with --strip-components=1 and rewrites the .pin
-#      stamp.
-#   4. Puts <tree>/bin first on PATH and checks the installed yosys and
-#      nextpnr-generic version strings against RECORDED_YOSYS_VERSION /
-#      RECORDED_NEXTPNR_VERSION, exiting non-zero on any mismatch.
+# install_oss_cad_suite reuses an unpacked tree with executable nextpnr and a
+# matching .pin, including offline. If the tarball is present, it must also
+# verify. A missing or corrupt archive needed for extraction is fetched and
+# SHA-256 checked before the tree is replaced. The installer extracts the tool
+# subset, puts its bin/ first on PATH and checks both tool versions.
 #
-# Nothing is installed host-wide; everything lands under the build dir
-# (default <repo>/flow/build beside this file, override with the optional
-# argument). Sets for the caller:
-#   OSS          absolute path of the unpacked tree
-#   OSS_FETCHED  1 iff this call downloaded/extracted, 0 iff it reused an
-#                already-unpacked tree (flow/blinky.sh reports this in its
-#                "tools fetched-this-run/cached" status line)
-#   YV, NV       the installed yosys / nextpnr-generic version strings
-#                (flow/nextpnr.sh writes them into its normalized log's
-#                first line, so they must survive the call)
-#
-# Callers keep their own invocation order around the call: flow/blinky.sh
-# and the CI workflow install BEFORE flow/fabulous.sh (FABulous shells out
-# to yosys, and CI needs it on PATH for its standalone generator run),
-# while flow/nextpnr.sh installs after its FABulous model run.
-# Regression test: flow/test_install_oss_cad_suite.sh (stubbed curl + tool
-# binaries; exercises the empty cache, reuse, offline reuse, stampless
-# re-extract, corrupt-archive refetch and version-guard paths).
+# The caller gets OSS (tree path), OSS_FETCHED (1 on extraction, 0 on reuse)
+# and YV / NV (yosys / nextpnr versions for the normalized log). blinky.sh and
+# CI install before model generation so FABulous can use yosys. nextpnr.sh
+# keeps its install after model generation. See flow/test_install_oss_cad_suite.sh.
+
+OPEN_FLOW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
 
 install_oss_cad_suite() {
-    local repo build tgz
-    repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-    build="${1:-$repo/flow/build}"
+    local build="${1:-$OPEN_FLOW_DIR/build}" tgz
     OSS="$build/oss-cad-suite"
     # shellcheck disable=SC2034  # OSS_FETCHED is read by the caller (blinky.sh)
     OSS_FETCHED=0
@@ -89,8 +56,7 @@ install_oss_cad_suite() {
 
 # install_fabulous_venv [build_dir] sets VENV and FAB_VENV_BUILT (1 on rebuild).
 install_fabulous_venv() {
-    local build version expected="FABulous CLI $RECORDED_FABULOUS_VERSION"
-    build="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build}"
+    local build="${1:-$OPEN_FLOW_DIR/build}" version expected="FABulous CLI $RECORDED_FABULOUS_VERSION"
     VENV="$build/fab-venv"
     mkdir -p "$build" || return 1
     FAB_VENV_BUILT=0
@@ -112,23 +78,85 @@ install_fabulous_venv() {
 
 # run_bitstream_prereq <label> <log_name> [build_dir]
 run_bitstream_prereq() {
-    local label="$1" flow_dir build log tool attempt
+    local label="$1" build="${3:-$OPEN_FLOW_DIR/build}" log tool attempt
     for tool in iverilog vvp python3; do
         if ! command -v "$tool" >/dev/null 2>&1; then
             echo "error: $tool not found on PATH; $label NOT RUN" >&2
             return 2
         fi
     done
-    flow_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 2
-    build="${3:-$flow_dir/build}"
     mkdir -p "$build" || return 2
     log="$build/$2"
     # The nextpnr baseline includes placer sub-timings that can vary under load.
     for attempt in 1 2 3; do
-        if "$flow_dir/bitstream.sh" >"$log" 2>&1; then return 0; fi
+        if "$OPEN_FLOW_DIR/bitstream.sh" >"$log" 2>&1; then return 0; fi
         echo "note: flow/bitstream.sh attempt $attempt failed" >&2
     done
     echo "error: flow/bitstream.sh (toolchain/baseline) failed 3 times:" >&2
     tail -15 "$log" >&2
     return 2
+}
+
+# run_fabulous_model <log_name> [build_dir]
+run_fabulous_model() {
+    local build="${2:-$OPEN_FLOW_DIR/build}"
+    local log="$build/$1"
+    mkdir -p "$build" || return 1
+    FABULOUS_SKIP_TILE_REPLAY=1 "$OPEN_FLOW_DIR/fabulous.sh" >"$log" 2>&1 || {
+        echo "flow/fabulous.sh failed:" >&2
+        tail -20 "$log" >&2
+        return 1
+    }
+}
+
+# synth_fabulous_reg <src_v> <out_json> <nextpnr_src_dir>
+synth_fabulous_reg() (
+    local src="$1" out="$2"
+    # Resolve caller-relative input/output before using the mapping files by name.
+    [[ $src == /* ]] || src="$PWD/$src"
+    [[ $out == /* ]] || out="$PWD/$out"
+    cd "$3" || return 1
+    local raw="${out%.json}.raw.json"
+    local synth="synth_fabulous -top top -ff \$_SDFFE_PP0P_ x -extra-plib prims.v -extra-plib io_prims.v -extra-map io_map.v -extra-map ff_map.v -cells-map cells_map.v"
+    echo "\$ yosys -p '$synth -json ${out##*/}' ${src##*/}"
+    yosys -q -p "$synth -json \"$raw\"" "$src" || return $?
+    python3 - "$raw" "$out" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+m = d["modules"]["top"]
+bits = set(m["ports"]["clk"]["bits"])
+if any(bits & set(b) for c in m["cells"].values() for b in c["connections"].values()):
+    sys.exit("clk is connected to a cell")
+del m["ports"]["clk"]
+json.dump(d, open(sys.argv[2], "w"))
+print("stripped the unconnected top-level port clk (implicit UserCLK)")
+PY
+)
+
+# snapshot_fabulous_model <pips_txt> <out_dir> [build_dir]
+snapshot_fabulous_model() {
+    local build="${3:-$OPEN_FLOW_DIR/build}"
+    local model="$build/fabulous-run" py="$build/fab-venv/bin/python" version
+    version="$("$py" -c 'import importlib.metadata as m; print(m.version("fabulous-fpga"))')" || return $?
+    "$py" "$OPEN_FLOW_DIR/fasm_to_bitstream.py" snapshot --spec "$model/.FABulous/bitStreamSpec.bin" \
+        --configmem "$model/Tile/LOGIC4/LOGIC4_ConfigMem.v" --pips "$1" --out "$2" --fabulous-version "$version"
+}
+
+# assemble_and_compare_bitgen <name> <post_json> <fasm> <snapshot> <out_dir> [build_dir]
+assemble_and_compare_bitgen() {
+    local name="$1" post_json="$2" fasm="$3" snapshot="$4" stem="$5/$1"
+    local build="${6:-$OPEN_FLOW_DIR/build}" tool="$OPEN_FLOW_DIR/fasm_to_bitstream.py" rc sha
+    python3 "$tool" summary "$post_json" --out "$stem.mapped.json" || return $?
+    python3 "$tool" assemble --fasm "$fasm" --snapshot "$snapshot" --mapped "$stem.mapped.json" \
+        --out "$stem" --filtered-fasm "$stem.logic.fasm" || return $?
+    "$build/fab-venv/bin/bit_gen" genBitstream "$stem.logic.fasm" \
+        "$build/fabulous-run/.FABulous/bitStreamSpec.bin" "$stem.fabulous.bin" >"$stem.bit_gen.log" 2>&1 || {
+        rc=$?
+        cat "$stem.bit_gen.log" >&2
+        return "$rc"
+    }
+    cmp "$stem.bin" "$stem.fabulous.bin" || return $?
+    echo "bit_gen genBitstream (FABulous) output is byte-identical to the assembler's ($name.bin)"
+    sha="$(sha256sum "$stem.bin" | cut -d' ' -f1)" || return $?
+    echo "$name.bin sha256 $sha"
 }
