@@ -549,7 +549,8 @@ def rel(path: Path) -> str:
 
 
 def link(path: Path) -> str:
-    return Path(os.path.relpath(path, OUTPUT_PATH.parent)).as_posix()
+    target = Path(os.path.relpath(path, OUTPUT_PATH.parent)).as_posix()
+    return f"[`{rel(path)}`]({target})"
 
 
 def hash_prefix(content_hash: str) -> str:
@@ -592,39 +593,39 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
     lines.append("| --- | --- | --- | --- |")
     lines.append(
         f"| DRC | **{drc['status']}** ({drc['violation_count']} violations) "
-        f"| [`{rel(drc['path'])}`]({link(drc['path'])}) "
+        f"| {link(drc['path'])} "
         f"| content hash `{hash_prefix(drc['input_hash'])}` |"
     )
     lines.append(
         f"| LVS | **{lvs['status']}** ({lvs['mismatch_count']} mismatches, "
         f"engine `{lvs['engine']}`) "
-        f"| [`{rel(lvs['path'])}`]({link(lvs['path'])}) "
+        f"| {link(lvs['path'])} "
         f"| layout GDS hash `{hash_prefix(lvs['layout_gds_sha256'])}` |"
     )
     lines.append(
         f"| ERC (supply connectivity + antenna) | **{erc['finding_count']} findings**, "
         f"0 antenna `violate` across {erc['gate_count']} gates "
-        f"| [`{rel(erc['path'])}`]({link(erc['path'])}) "
+        f"| {link(erc['path'])} "
         f"| layout GDS hash `{hash_prefix(erc['layout_gds_sha256'])}` |"
     )
     lines.append(
         f"| 18-corner STA sweep | **setup/hold-clean at all "
         f"{sta['corner_count']} corners** (binding setup corner "
         f"`{sta['binding_corner']}`, SPEF WNS {sta['binding_wns_spef']} ns) "
-        f"| [`{rel(sta['path'])}`]({link(sta['path'])}) "
+        f"| {link(sta['path'])} "
         f"| record `{sta['record_id']}`, git revision `{sta['git_revision'][:7]}` |"
     )
     lines.append(
         f"| Multi-corner `klt sta` envelope (T1 item 5 citation) | **"
         f"{sta['envelope_corner_count']} corners, every one `timing_status: "
         f"constrained`, setup/hold slack >= 0** "
-        f"| [`{rel(sta['envelope_path'])}`]({link(sta['envelope_path'])}) "
+        f"| {link(sta['envelope_path'])} "
         f"| analysed-DEF hash `{hash_prefix(sta['envelope_input_hash'])}` |"
     )
     lines.append(
         f"| Ratified timing spec row | **RATIFIED** (ADR-0002) "
-        f"| [`{rel(spec_row['tile_spec_path'])}`]({link(spec_row['tile_spec_path'])}), "
-        f"[`{rel(spec_row['adr_path'])}`]({link(spec_row['adr_path'])}) "
+        f"| {link(spec_row['tile_spec_path'])}, "
+        f"{link(spec_row['adr_path'])} "
         f"| decision record ADR-0002 |"
     )
     lines.append(
@@ -639,7 +640,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         f"**BLOCKED** (28 of 179 port-sourced `INTERCONNECT` entries "
         f"unapplied, upstream klayout-tools#5002 open; characterized "
         f"geometry non-reproducible, #162/#213) "
-        f"| [`{rel(fv['path'])}`]({link(fv['path'])}) "
+        f"| {link(fv['path'])} "
         f"| record `{fv['record_id']}`, git revision `{fv['git_revision'][:7]}` |"
     )
     lines.append("")
@@ -651,7 +652,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         f"deck: `{drc['deck']}`"
     )
     lines.append(
-        f"- **Source**: [`{rel(drc['path'])}`]({link(drc['path'])}) "
+        f"- **Source**: {link(drc['path'])} "
         f"(analysed-input hash `{drc['input_hash']}`)"
     )
     lines.append("")
@@ -663,7 +664,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         f"engine: `{lvs['engine']}`, top: `{lvs['top']}`"
     )
     lines.append(
-        f"- **Source**: [`{rel(lvs['path'])}`]({link(lvs['path'])}) "
+        f"- **Source**: {link(lvs['path'])} "
         f"(layout GDS hash `{lvs['layout_gds_sha256']}`)"
     )
     if lvs["warning_categories"]:
@@ -702,7 +703,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         "graded level of every gate is necessarily `unchecked`."
     )
     lines.append(
-        f"- **Source**: [`{rel(erc['path'])}`]({link(erc['path'])}) "
+        f"- **Source**: {link(erc['path'])} "
         f"(layout GDS hash `{erc['layout_gds_sha256']}`, "
         f"produced by klt `{erc['klt_version']}`)"
     )
@@ -734,7 +735,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
     )
     lines.append(
         f"- **Multi-corner envelope** (the T1 item-5 citation, "
-        f"[`{rel(sta['envelope_path'])}`]({link(sta['envelope_path'])})): one `klt sta` "
+        f"{link(sta['envelope_path'])}): one `klt sta` "
         f"response covering exactly these {sta['envelope_corner_count']} corners, each "
         "`timing_status: constrained` with non-negative setup and hold slack, and "
         "identical corner-for-corner to the per-corner SPEF reports on WNS, hold WS, "
@@ -767,7 +768,7 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         "figure is ratified anywhere in this repo."
     )
     lines.append(
-        f"- **Source**: [`{rel(sta['path'])}`]({link(sta['path'])}), harness "
+        f"- **Source**: {link(sta['path'])}, harness "
         f"`{sta['harness']}`."
     )
     lines.append(
@@ -786,9 +787,8 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
     lines.append(f"  > {spec_row['timing_target']}")
     lines.append("")
     lines.append(
-        f"- **Source**: [`{rel(spec_row['tile_spec_path'])}`]"
-        f"({link(spec_row['tile_spec_path'])}) (summary table), decision record "
-        f"[`{rel(spec_row['adr_path'])}`]({link(spec_row['adr_path'])})."
+        f"- **Source**: {link(spec_row['tile_spec_path'])} (summary table), decision record "
+        f"{link(spec_row['adr_path'])}."
     )
     lines.append("")
 
@@ -842,12 +842,12 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         "non-matching netlist, so supporting only."
     )
     lines.append(
-        f"- **Source**: [`{rel(fv['path'])}`]({link(fv['path'])}); paired "
-        f"envelopes [`{rel(fv['zd_env_path'])}`]({link(fv['zd_env_path'])}) "
-        f"and [`{rel(fv['sdf_env_path'])}`]({link(fv['sdf_env_path'])}); "
+        f"- **Source**: {link(fv['path'])}; paired "
+        f"envelopes {link(fv['zd_env_path'])} "
+        f"and {link(fv['sdf_env_path'])}; "
         f"`flow/sdf-resim.sh` leg record "
-        f"[`{rel(sdf['path'])}`]({link(sdf['path'])}); post-route SDF "
-        f"artifact: [`{rel(sdf['sdf_path'])}`]({link(sdf['sdf_path'])})."
+        f"{link(sdf['path'])}; post-route SDF "
+        f"artifact: {link(sdf['sdf_path'])}."
     )
     lines.append(
         f"- **Record / git revision**: `{fv['record_id']}`, produced at git "
