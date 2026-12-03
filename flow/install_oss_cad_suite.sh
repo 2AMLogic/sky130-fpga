@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # flow/install_oss_cad_suite.sh
 #
-# Shared installer for the pinned YosysHQ OSS CAD Suite (issue #350).
+# Shared open-flow setup. Source flow/tool_versions.sh before using either
+# installer. run_bitstream_prereq needs only the tools on PATH.
+#
+# Pinned YosysHQ OSS CAD Suite (issue #350):
 # flow/nextpnr.sh, flow/blinky.sh and .github/workflows/fabulous-nextpnr.yml
 # each used to keep their own copy of the same download / sha256-verify /
 # extract / .pin-stamp sequence (plus the yosys/nextpnr version check), so a
@@ -82,4 +85,50 @@ install_oss_cad_suite() {
     echo "=== yosys $YV (pinned $RECORDED_YOSYS_VERSION), $NV (pinned $RECORDED_NEXTPNR_VERSION) ==="
     [[ "$YV" == "$RECORDED_YOSYS_VERSION" && "$NV" == "$RECORDED_NEXTPNR_VERSION" ]] || {
         echo "toolchain version mismatch" >&2; exit 1; }
+}
+
+# install_fabulous_venv [build_dir] sets VENV and FAB_VENV_BUILT (1 on rebuild).
+install_fabulous_venv() {
+    local build version expected="FABulous CLI $RECORDED_FABULOUS_VERSION"
+    build="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build}"
+    VENV="$build/fab-venv"
+    mkdir -p "$build" || return 1
+    FAB_VENV_BUILT=0
+    if [[ ! -x "$VENV/bin/FABulous" ]] ||
+       ! version="$("$VENV/bin/FABulous" --version)" || [[ "$version" != "$expected" ]]; then
+        UV_CACHE_DIR="$build/uv-cache" uv venv --clear --python python3 "$VENV" || return 1
+        UV_CACHE_DIR="$build/uv-cache" uv pip install --python "$VENV/bin/python" \
+            "fabulous-fpga==$RECORDED_FABULOUS_VERSION" || return 1
+        version="$("$VENV/bin/FABulous" --version)" || return 1
+        if [[ "$version" != "$expected" ]]; then
+            echo "FABulous version mismatch: expected '$expected', got '$version'" >&2
+            return 1
+        fi
+        # shellcheck disable=SC2034  # returned to the caller, like OSS_FETCHED
+        FAB_VENV_BUILT=1
+    fi
+    echo "=== FABulous $version (pinned $RECORDED_FABULOUS_VERSION) ==="
+}
+
+# run_bitstream_prereq <label> <log_name> [build_dir]
+run_bitstream_prereq() {
+    local label="$1" flow_dir build log tool attempt
+    for tool in iverilog vvp python3; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "error: $tool not found on PATH; $label NOT RUN" >&2
+            return 2
+        fi
+    done
+    flow_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 2
+    build="${3:-$flow_dir/build}"
+    mkdir -p "$build" || return 2
+    log="$build/$2"
+    # The nextpnr baseline includes placer sub-timings that can vary under load.
+    for attempt in 1 2 3; do
+        if "$flow_dir/bitstream.sh" >"$log" 2>&1; then return 0; fi
+        echo "note: flow/bitstream.sh attempt $attempt failed" >&2
+    done
+    echo "error: flow/bitstream.sh (toolchain/baseline) failed 3 times:" >&2
+    tail -15 "$log" >&2
+    return 2
 }

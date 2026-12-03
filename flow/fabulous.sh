@@ -24,6 +24,8 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=flow/tool_versions.sh
 source "$REPO/flow/tool_versions.sh"
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$REPO/flow/install_oss_cad_suite.sh"
 # simulation wall-clock budget helpers (issue #157): SIM_TIMEOUT_SECONDS /
 # SIM_KILL_AFTER_SECONDS bound every vvp run below and in generated_tile_replay.sh
 # shellcheck source=flow/gate_sim_verdict.sh
@@ -31,17 +33,8 @@ source "$REPO/flow/gate_sim_verdict.sh"
 gs_budget_check || exit 1
 
 BUILD="$REPO/flow/build"
-VENV="$BUILD/fab-venv"
 RUN="$BUILD/fabulous-run"
-export UV_CACHE_DIR="$BUILD/uv-cache"   # keep uv's cache out of ~/.cache
-mkdir -p "$BUILD"
-
-if [[ ! -x "$VENV/bin/FABulous" ]] || \
-   [[ "$("$VENV/bin/FABulous" --version 2>&1 | awk '{print $NF}')" != "$RECORDED_FABULOUS_VERSION" ]]; then
-    uv venv "$VENV"
-    uv pip install --python "$VENV/bin/python" "fabulous-fpga==${RECORDED_FABULOUS_VERSION}"
-fi
-echo "=== FABulous $("$VENV/bin/FABulous" --version 2>&1 | tail -1) (pinned ${RECORDED_FABULOUS_VERSION}) ==="
+install_fabulous_venv "$BUILD"
 
 rm -rf "$RUN"
 mkdir -p "$RUN"
@@ -223,7 +216,7 @@ for m in select map rise fall; do
     # a mutation is caught only by a COMPLETED run reporting FAIL: a compile error,
     # simulator error or wall-clock timeout (issue #157) is an infrastructure failure
     mdl=""; case "$m" in rise) mdl="$BUILD/cm_models_rise.v";; fall) mdl="$BUILD/cm_models_fall.v";; esac
-    rc=0; cm_run "$BUILD/cm_mut_$m.v" "$BUILD/cm_mut_$m" $mdl >/dev/null 2>"$BUILD/cm_mut_$m.err" || rc=$?
+    rc=0; cm_run "$BUILD/cm_mut_$m.v" "$BUILD/cm_mut_$m" "$mdl" >/dev/null 2>"$BUILD/cm_mut_$m.err" || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         cat "$BUILD/cm_mut_$m.err" >&2
         echo "ConfigMem mutation '$m': run did not complete (rc=$rc; infrastructure failure, not a caught mutation; see $BUILD/cm_mut_$m.out)" >&2

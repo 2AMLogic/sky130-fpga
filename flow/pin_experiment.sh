@@ -14,14 +14,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-for t in iverilog vvp python3; do
-    command -v "$t" >/dev/null 2>&1 || { echo "error: $t not found on PATH; experiment NOT RUN" >&2; exit 2; }
-done
-ok=0
-for attempt in 1 2 3; do
-    if "$REPO/flow/bitstream.sh" >"$REPO/flow/build/pin-experiment-prereq.log" 2>&1; then ok=1; break; fi
-    echo "note: flow/bitstream.sh attempt $attempt failed" >&2
-done
-[[ "$ok" -eq 1 ]] || { echo "error: flow/bitstream.sh failed 3 times" >&2
-    tail -15 "$REPO/flow/build/pin-experiment-prereq.log" >&2; exit 2; }
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$REPO/flow/install_oss_cad_suite.sh"
+run_bitstream_prereq experiment pin-experiment-prereq.log
 exec python3 "$REPO/flow/pin_experiment.py" "$@"
