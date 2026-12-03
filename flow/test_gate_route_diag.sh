@@ -77,6 +77,43 @@ fc="$(rd_failing_cases "$BUILD_DIR/fc.log")"
 fc_want="$(printf 'R_C_I2_E\nX_no_prefix\nr_lower\n' | sort | xargs)"
 [[ "$fc" == "$fc_want" ]] || bad "rd_failing_cases: ids without the suite prefix must surface -> '$fc', want '$fc_want'"
 
+# ---- LUT-basis table entries and rd_cov_ok basis (issue #426): shared by
+# generated_tile_replay.sh and gate-sim-bitstream.sh while RD_SUITES stays the
+# three route suites. Requires BEL A, B, C, D at 16/16 addresses once each
+# (closing the duplicate-BEL grep -c gap) plus the full 73-case summary line. ----
+if [[ "$RD_SUITES" == "route ctrl outroute" && "${RD_BENCH[basis]:-}" == "tb_lut_basis" \
+      && "${RD_WIRE[basis]:-}" == "basis.wiring" && "${RD_COUNT[basis]:-}" == "73" ]]; then
+    ok "basis table entries registered while RD_SUITES stays 'route ctrl outroute'"
+else
+    bad "basis table entries or RD_SUITES drifted (RD_SUITES='$RD_SUITES' bench='${RD_BENCH[basis]:-}' wire='${RD_WIRE[basis]:-}' count='${RD_COUNT[basis]:-}')"
+fi
+BASIS_GOOD="$BUILD_DIR/basis_good.log"
+cat >"$BASIS_GOOD" <<'EOF'
+COVERAGE: BEL A: 16/16 addresses, each one-hot case checked on all 16 input vectors x 6 unrouted-track values x 4 BEL outputs
+COVERAGE: BEL B: 16/16 addresses, each one-hot case checked on all 16 input vectors x 6 unrouted-track values x 4 BEL outputs
+COVERAGE: BEL C: 16/16 addresses, each one-hot case checked on all 16 input vectors x 6 unrouted-track values x 4 BEL outputs
+COVERAGE: BEL D: 16/16 addresses, each one-hot case checked on all 16 input vectors x 6 unrouted-track values x 4 BEL outputs
+COVERAGE: 4 BELs x 16 addresses = 64/64 one-hot cases; 4 all-ones, 5 all-zero cases; 73 cases loaded in sequence into one live tile
+PASS: tb_lut_basis[basis] (28032 checks, 0 failures; 73/73 cases)
+EOF
+if rd_cov_ok basis "$BUILD_DIR" "$BASIS_GOOD" >"$BUILD_DIR/t.out" 2>"$BUILD_DIR/t.err"; then
+    ok "rd_cov_ok basis accepts valid 4-BEL + 73-case coverage report"
+else bad "rd_cov_ok basis rejected valid 4-BEL + 73-case log: $(cat "$BUILD_DIR/t.err")"; fi
+grep -v '^COVERAGE: BEL D:' "$BASIS_GOOD" >"$BUILD_DIR/basis_miss.log"
+must_fail "rd_cov_ok basis: missing BEL D" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_miss.log"
+sed 's/^COVERAGE: BEL D:/COVERAGE: BEL A:/' "$BASIS_GOOD" >"$BUILD_DIR/basis_dup_replace.log"
+must_fail "rd_cov_ok basis: duplicate BEL A replacing BEL D (4 BEL lines)" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_dup_replace.log"
+awk '{print} /^COVERAGE: BEL B:/{print}' "$BASIS_GOOD" >"$BUILD_DIR/basis_dup_extra.log"
+must_fail "rd_cov_ok basis: extra duplicate BEL B" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_dup_extra.log"
+sed 's/^COVERAGE: BEL C: 16\/16/COVERAGE: BEL C: 15\/16/' "$BASIS_GOOD" >"$BUILD_DIR/basis_short_bel.log"
+must_fail "rd_cov_ok basis: BEL C 15/16 addresses" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_short_bel.log"
+{ cat "$BASIS_GOOD"; echo "COVERAGE: BEL D: 15/16 addresses, each one-hot case checked on all 16 input vectors x 6 unrouted-track values x 4 BEL outputs"; } >"$BUILD_DIR/basis_extra_bel.log"
+must_fail "rd_cov_ok basis: extra partial BEL line alongside 4 full BEL lines" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_extra_bel.log"
+sed 's/; 73 cases loaded/; 72 cases loaded/' "$BASIS_GOOD" >"$BUILD_DIR/basis_cnt.log"
+must_fail "rd_cov_ok basis: wrong case count in summary" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_cnt.log"
+sed 's/4 all-ones, 5 all-zero cases/4 all-ones, 4 all-zero cases/' "$BASIS_GOOD" >"$BUILD_DIR/basis_sum.log"
+must_fail "rd_cov_ok basis: altered summary line" rd_cov_ok basis "$BUILD_DIR" "$BUILD_DIR/basis_sum.log"
+
 # ---- manifest defects ----
 d="$(scratch miss)"; sed -i '5d' "$d/cases.txt"
 must_fail "missing case (manifest)" rd_manifest_ok "$S" "$d"

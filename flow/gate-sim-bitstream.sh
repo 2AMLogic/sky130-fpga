@@ -154,29 +154,27 @@ echo "=== pin-experiment fixtures at gate level (sim/bitstream/pin_experiment, z
 # mapper output. SCOPE: the netlist exposes the flat cfg port, so the bench's
 # simulation-only stream-to-cfg loader drives it; generated ConfigMem is NOT in this
 # netlist, and nothing here is a timing or ratified-fabric claim.
-LB_NAME="tb_lut_basis"
+LB_NAME="${RD_BENCH[basis]}"
 LB="$BUILD_DIR/lut_basis"
 LB_VVP="$BUILD_DIR/$LB_NAME.vvp"
-LB_COV_RE='^COVERAGE: 4 BELs x 16 addresses = 64/64 one-hot cases; 4 all-ones, 5 all-zero cases; 73 cases loaded in sequence into one live tile$'
 rm -rf "$BUILD_DIR/lut_basis" "$BUILD_DIR/lut_basis_wrong"; mkdir -p "$LB"
 echo "=== LUT-address basis at gate level (issue #177): 4 BELs x 16 addresses, 73 streams, one live instance, zero delay ==="
 # basis_run <dir> <log>: one bounded run of all cases in the original case list over the
 # streams of <dir> (a negative control substitutes streams, never the case list); prints PASS | FUNC_FAIL | INFRA
-basis_run() { rd_run basis "$LB_NAME" "$BS_DIR/logic4_configmem.map" "$1" "$LB/cases.txt" "$LB/basis.wiring" "$2" "${GATE_SIM_VVP:-vvp}" "$LB_VVP"; }
+basis_run() { rd_run basis "$LB_NAME" "$BS_DIR/logic4_configmem.map" "$1" "$LB/cases.txt" "$LB/${RD_WIRE[basis]}" "$2" "${GATE_SIM_VVP:-vvp}" "$LB_VVP"; }
 # basis_cfg_ok <dir> <log>: exactly one loaded-cfg readback per case == the python decode of its stream in <dir>
 basis_cfg_ok() { rd_cfg_ok case "$1" "$LB/cases.txt" "$2"; }
 basis_gate_ok=0
 if ! python3 -I "$SCRIPT_DIR/lut_basis.py" "$LB" --snapshot "$BS_DIR/fabric_spec.json" >"$BUILD_DIR/lut_basis_gen.log" 2>&1; then
     echo "error: LUT basis stream generation failed (see $BUILD_DIR/lut_basis_gen.log)" >&2; status=1
-elif [[ "$(wc -l < "$LB/cases.txt")" -ne 73 ]]; then
-    echo "error: expected 73 LUT basis cases" >&2; status=1
+elif [[ "$(wc -l < "$LB/cases.txt")" -ne "${RD_COUNT[basis]}" ]]; then
+    echo "error: expected ${RD_COUNT[basis]} LUT basis cases" >&2; status=1
 elif ! build "$LB_NAME" "$NETLIST" "$LB_VVP" "$BUILD_DIR/lut_basis_build.log"; then
     echo "error: compile of the gate-level basis bench failed (see $BUILD_DIR/lut_basis_build.log)" >&2; status=1
 else
     lb_log="$BUILD_DIR/${LB_NAME}_gate.log"
     v="$(basis_run "$LB" "$lb_log")"
-    if [[ "$v" != PASS ]] || ! grep -qE "$LB_COV_RE" "$lb_log" \
-       || [[ "$(grep -c '^COVERAGE: BEL [A-D]: 16/16 addresses' "$lb_log")" -ne 4 ]]; then
+    if [[ "$v" != PASS ]] || ! rd_cov_ok basis "$LB" "$lb_log"; then
         echo "error: gate-level LUT basis did not complete with PASS and full coverage (verdict $v; see $lb_log)" >&2
         tail -n 8 "$lb_log" >&2 || true; status=1
     elif ! basis_cfg_ok "$LB" "$lb_log"; then
@@ -238,10 +236,11 @@ if [[ "$NEGATIVE" -eq 1 ]]; then
             got="$(rd_failing_cases "$BUILD_DIR/neg_basis_wrong_program.log")"
             if [[ "$got" != "A_a05" ]]; then
                 echo "error: negative N6 failing cases [$got] != predicted [A_a05]" >&2; status=1
-            elif ! basis_cfg_ok "$NB" "$BUILD_DIR/neg_basis_wrong_program.log"; then
-                echo "error: negative N6 loaded cfg != decode of the substituted streams" >&2; status=1
+            elif ! rd_cov_ok basis "$NB" "$BUILD_DIR/neg_basis_wrong_program.log" \
+                 || ! basis_cfg_ok "$NB" "$BUILD_DIR/neg_basis_wrong_program.log"; then
+                echo "error: negative N6 coverage/readback not intact on the substituted streams" >&2; status=1
             else
-                echo "negative N6 failing cases == predicted (A_a05 only, 1/73)"
+                echo "negative N6 failing cases == predicted (A_a05 only, 1/${RD_COUNT[basis]})"
             fi
         fi
     fi
