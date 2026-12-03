@@ -10,6 +10,10 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ### 2026-12-03
 
+- **PR #433**: refactor(flow): share LUT-basis coverage and step-5 replay helpers
+- **PR #432**: refactor(flow): share FABulous synthesis and bitstream checks
+- **Issue #426** (closed): Consolidate LUT-basis coverage check and step-5 replay scaffolding into flow/route_diag_helpers.sh and flow/generated_tile_replay.sh
+- **Issue #429** (closed): Share open-flow synthesis, snapshot, and bit_gen cross-check helpers across nextpnr.sh, bitstream.sh, and blinky.sh
 - **PR #430**: refactor(flow): hoist the shared --target/--update report lifecycle of drc.sh and erc.sh into report_check.sh
 - **PR #427**: refactor(flow): share single-pass LUT4 assignment enumeration
 - **PR #422**: docs: condense lvs.sh header, fix the LVS extract pattern in the guides
