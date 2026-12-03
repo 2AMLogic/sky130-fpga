@@ -94,9 +94,9 @@
 #
 # The shared drivers below call the replay checks of
 # flow/route_diag_helpers.sh directly. The only helpers still handed over BY
-# NAME are the per-suite mutant predictions of steps 6-8 (rdm_want, crm_expect,
-# orm_want): ShellCheck's reachability pass cannot see those three call sites,
-# so each carries its own SC2317 annotation at its definition.
+# NAME are the per-suite mutant predictions of steps 5-8 (lbm_expect, rdm_want,
+# crm_expect, orm_want): ShellCheck's reachability pass cannot see those four
+# call sites, so each carries its own SC2317 annotation at its definition.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -218,43 +218,47 @@ run_one() {
 }
 summary() { grep -m1 -o '([0-9]* checks, [0-9]* failures[^)]*)' "$1"; }
 
-# ---- shared scaffolding for the per-case route diagnostics (steps 6-8) --------
-# Steps 6, 7 and 8 each drive a DIFFERENT coverage contract (64 = 4 BELs x 4 pins
-# x 4 edges; 20 = 16 enable + 4 shared reset; 112 = 4 edges x 4 tracks x 7
-# sources). Since #260 each suite's contract -- its coverage-line parser, its
-# absolute route count and its full summary line -- is table data in
+# ---- shared scaffolding for the per-case diagnostics (steps 5-8) --------------
+# Steps 5, 6, 7 and 8 each drive a DIFFERENT coverage contract (73 LUT-basis
+# streams = blank + 4 BELs x (ones, 16 one-hot, zero); 64 = 4 BELs x 4 pins x 4
+# edges; 20 = 16 enable + 4 shared reset; 112 = 4 edges x 4 tracks x 7 sources).
+# Since #260 and #426 each suite's contract -- its coverage-line parser, its
+# absolute count and its full summary line -- is table data in
 # flow/route_diag_helpers.sh, the one run / readback / coverage implementation
 # shared with flow/gate-sim-bitstream.sh and flow/gate_route_diag.sh, so the
 # generated and the gate-level replay can no longer judge the same diagnostic
-# log differently. diag_setup, diag_drive and diag_mutants (issues #255, #399)
-# take a suite by name and call that implementation directly; the setup, the
-# two-composition and the mutant orchestration are this driver's own. What
+# log differently. diag_setup, diag_drive and diag_mutants (issues #255, #399,
+# #426) take a suite by name and call that implementation directly; the setup,
+# the two-composition and the mutant orchestration are this driver's own. What
 # stays here is each suite's wording: its message label, and the noun its
 # readback lines are named by.
-declare -A DIAG_LABEL=([route]=route [ctrl]=control-route [outroute]=output-route)
-declare -A DIAG_NOUN=([route]="route case" [ctrl]="control case" [outroute]="output-route case")
+declare -A DIAG_LABEL=([basis]=basis [route]=route [ctrl]=control-route [outroute]=output-route)
+declare -A DIAG_NOUN=([basis]=case [route]="route case" [ctrl]="control case" [outroute]="output-route case")
 
-# diag_setup <suite> <dir> <generator> <generator-failure>: prepare route suite
-# <suite> (route | ctrl | outroute) in its case directory <dir>: the streams
-# from <generator>, the case and required-route counts against the suite's
-# RD_COUNT, and the suite's bench (RD_BENCH) compiled against both compositions
-# into $OUT/<suite>_{gen,rtl}.vvp. A missing bench, a failed generation, a wrong
-# count or a failed compile is fatal, exactly as the inlined copies were.
+# diag_setup <suite> <dir> <generator> <generator-failure>: prepare diagnostic
+# suite <suite> (basis | route | ctrl | outroute) in its case directory <dir>:
+# the streams from <generator>, the case (and, for route suites, required-route)
+# counts against the suite's RD_COUNT, and the suite's bench (RD_BENCH) compiled
+# against both compositions into $OUT/<suite>_{gen,rtl}.vvp.
 diag_setup() {
     local suite="$1" dir="$2" label="${DIAG_LABEL[$1]}" n="${RD_COUNT[$1]}" tb
     local gen_vvp="$OUT/${suite}_gen.vvp" rtl_vvp="$OUT/${suite}_rtl.vvp"
     tb="$REPO/sim/${RD_BENCH[$suite]}.v"
     [[ -s "$tb" ]] || die "missing $tb"
     python3 -I "$3" "$dir" --snapshot "$BS/fabric_spec.json" || die "$4"
-    [[ "$(wc -l < "$dir/cases.txt")" -eq "$n" && "$(wc -l < "$dir/required.txt")" -eq "$n" ]] \
-        || die "expected $n $label cases and $n required routes"
+    if [[ "$suite" == basis ]]; then
+        [[ "$(wc -l < "$dir/cases.txt")" -eq "$n" ]] || die "expected $n LUT basis cases"
+    else
+        [[ "$(wc -l < "$dir/cases.txt")" -eq "$n" && "$(wc -l < "$dir/required.txt")" -eq "$n" ]] \
+            || die "expected $n $label cases and $n required routes"
+    fi
     gen_compile "$GEN_TILE_V" "$gen_vvp" "$tb" \
         || { cat "$gen_vvp.compile.log" >&2; die "compile of the generated-tile $label bench failed"; }
     rtl_compile "$rtl_vvp" "$tb" \
         || { cat "$rtl_vvp.compile.log" >&2; die "compile of the repository-composition $label bench failed"; }
 }
 
-# diag_drive <suite> <dir>: run route suite <suite> from its case directory
+# diag_drive <suite> <dir>: run diagnostic suite <suite> from its case directory
 # <dir> on both compositions, require a terminal PASS + the suite's coverage
 # contract + the readback on each, then require the two PASS summaries to agree.
 # diag_setup compiled $OUT/<suite>_{gen,rtl}.vvp; the logs are
@@ -269,7 +273,7 @@ diag_drive() {
         log="$OUT/${suite}_${comp}.log"
         v="$(rd_run "$suite" "${RD_BENCH[$suite]}" "$MAP" "$dir" "$dir/cases.txt" "$dir/${RD_WIRE[$suite]}" "$log" vvp "$vvp_f")"
         if [[ "$v" != PASS ]] || ! rd_cov_ok "$suite" "$dir" "$log"; then
-            echo "  $label diagnostic [$comp]: FAIL (verdict $v or coverage differs from the required route set; see $log)" >&2
+            echo "  $label diagnostic [$comp]: FAIL (verdict $v or coverage differs from the required set; see $log)" >&2
             tail -n 8 "$log" >&2; ok=0; status=1; continue
         fi
         rd_cfg_ok "${DIAG_NOUN[$suite]}" "$dir" "$dir/cases.txt" "$log" \
@@ -282,6 +286,13 @@ diag_drive() {
         echo "  $label diagnostic: compositions disagree (generated $gsum vs repository $rsum)" >&2; status=1
         return 0
     fi
+    if [[ "$suite" == basis ]]; then
+        grep '^COVERAGE' "$OUT/basis_gen.log" | sed 's/^/  generated: /'
+        grep '^COVERAGE' "$OUT/basis_rtl.log" | sed 's/^/  repository: /'
+        echo "  generated: $(grep -m1 '^GEN_TILE:' "$OUT/basis_gen.log")"
+        echo "  LUT basis: PASS on both $gsum; readback == python decode for all $count streams on both"
+        return 0
+    fi
     grep -m1 "^COVERAGE: $count/$count" "$OUT/${suite}_gen.log" | sed 's/^/  generated: /'
     grep -m1 "^COVERAGE: $count/$count" "$OUT/${suite}_rtl.log" | sed 's/^/  repository: /'
     echo "  generated: $(grep -m1 '^GEN_TILE:' "$OUT/${suite}_gen.log")"
@@ -289,12 +300,13 @@ diag_drive() {
 }
 
 # diag_mutants <suite> <dir> <mut-prefix> <shown-total> <want-fn> <desc-array> <mutant>...
-# Every listed mutant must be a one-line mutation of the committed switch matrix,
-# must compile, must give a COMPLETED functional FAIL on exactly the predicted
-# cases, and must leave coverage and readback intact. `status` is set unless all
-# of them are caught -- a timeout, simulator error or missing verdict never
-# counts as caught (issue #157).
-#   <mut-prefix>   the scratch mutant matrix is $OUT/<mut-prefix><mutant>.v
+# Every listed mutant must be a minimal scratch mutation of the generated switch
+# matrix (when <mut-prefix> is non-empty: $OUT/<mut-prefix><mutant>.v) or of the
+# generated BEL / tile (when <mut-prefix> is "": $OUT/lut4_ff_bel_mut_<mutant>.v
+# or $OUT/LOGIC4_mut_<mutant>.v), must compile, must give a COMPLETED functional
+# FAIL on exactly the predicted cases, and must leave coverage and readback
+# intact. `status` is set unless all of them are caught -- a timeout, simulator
+# error or missing verdict never counts as caught (issue #157).
 #   <shown-total>  when non-empty the caught line renders "(<n>/<total>): <ids>";
 #                  step 6 predates that rendering and passes "" so its recorded
 #                  evidence (sim/generated_tile_replay.txt) stays exact
@@ -304,15 +316,28 @@ diag_drive() {
 #   <desc-array>   name of the associative array <mutant> -> mutation description
 diag_mutants() {
     local suite="$1" dir="$2" mut_prefix="$3" shown_total="$4" want_fn="$5"
-    local label="${DIAG_LABEL[$1]}"
+    local label="${DIAG_LABEL[$1]}" tb="$REPO/sim/${RD_BENCH[$1]}.v"
     local -n desc="$6"; shift 6
-    local m mvvp mlog mt crc v got want shown n=0
+    local m mvvp mlog mt crc v got want shown ndiff n=0
     for m in "$@"; do
-        mvvp="$OUT/${suite}_mut_${m}.vvp"; mlog="$OUT/${suite}_mut_${m}.log"
-        mt="$OUT/${mut_prefix}${m}.v"; crc=0
-        [[ -s "$mt" && "$(diff "$T/LOGIC4_switch_matrix.v" "$mt" | grep -c '^>')" -eq 1 ]] \
-            || { echo "$label mutant '$m': scratch matrix is not a one-line mutation" >&2; status=1; continue; }
-        gen_compile "$GEN_TILE_V" "$mvvp" "$REPO/sim/${RD_BENCH[$suite]}.v" "" "$mt" || crc=$?
+        mvvp="$OUT/${suite}_mut_${m}.vvp"; mlog="$OUT/${suite}_mut_${m}.log"; crc=0
+        if [[ -n "$mut_prefix" ]]; then
+            mt="$OUT/${mut_prefix}${m}.v"
+            [[ -s "$mt" && "$(diff "$T/LOGIC4_switch_matrix.v" "$mt" | grep -c '^>')" -eq 1 ]] \
+                || { echo "$label mutant '$m': scratch matrix is not a one-line mutation" >&2; status=1; continue; }
+            gen_compile "$GEN_TILE_V" "$mvvp" "$tb" "" "$mt" || crc=$?
+        elif [[ -s "$OUT/lut4_ff_bel_mut_${m}.v" ]]; then
+            mt="$OUT/lut4_ff_bel_mut_${m}.v"
+            [[ "$(diff "$T/lut4_ff_bel.v" "$mt" | grep -c '^>')" -eq 1 ]] \
+                || { echo "$label mutant '$m': scratch BEL is not a one-line mutation" >&2; status=1; continue; }
+            gen_compile "$GEN_TILE_V" "$mvvp" "$tb" "$mt" || crc=$?
+        else
+            mt="$OUT/LOGIC4_mut_${m}.v"; ndiff=0
+            [[ -s "$mt" ]] && ndiff="$(diff "$GEN_TILE_V" "$mt" | grep -c '^>' || true)"
+            [[ "$ndiff" -ge 1 && "$ndiff" -le 2 ]] \
+                || { echo "$label mutant '$m': scratch tile is not a minimal mutation" >&2; status=1; continue; }
+            gen_compile "$mt" "$mvvp" "$tb" || crc=$?
+        fi
         if [[ "$crc" -ne 0 ]]; then
             cat "$mvvp.compile.log" >&2
             echo "$label mutant '$m': FAIL (did not compile; a mutation must compile and fail functionally)" >&2
@@ -331,8 +356,9 @@ diag_mutants() {
             echo "$label mutant '$m' (${desc[$m]}): failing cases [$got] != predicted [$want]" >&2
             status=1; continue
         fi
-        rd_cov_ok "$suite" "$dir" "$mlog" && rd_cfg_ok "${DIAG_NOUN[$suite]}" "$dir" "$dir/cases.txt" "$mlog" \
-            || { echo "$label mutant '$m': coverage/readback not intact" >&2; status=1; continue; }
+        if ! rd_cov_ok "$suite" "$dir" "$mlog" || ! rd_cfg_ok "${DIAG_NOUN[$suite]}" "$dir" "$dir/cases.txt" "$mlog"; then
+            echo "$label mutant '$m': coverage/readback not intact" >&2; status=1; continue
+        fi
         shown="($got)"
         [[ -z "$shown_total" ]] || shown="($(echo "$got" | wc -w)/$shown_total): $got"
         n=$((n + 1))
@@ -459,44 +485,9 @@ done
 # selection of every LUT entry on every BEL through the integrated tile, nothing
 # about how yosys/nextpnr map truth tables.
 echo "=== LUT basis diagnostic (issue #172): 4 BELs x 16 addresses through the integrated tile ==="
-LB="$OUT/lut_basis"; LB_TB="$REPO/sim/tb_lut_basis.v"; LB_NAME=tb_lut_basis
-[[ -s "$LB_TB" ]] || die "missing $LB_TB"
-python3 -I "$REPO/flow/lut_basis.py" "$LB" --snapshot "$BS/fabric_spec.json" || die "LUT basis stream generation failed"
-[[ "$(wc -l < "$LB/cases.txt")" -eq 73 ]] || die "expected 73 LUT basis cases"
-LB_GEN="$OUT/basis_gen.vvp"; LB_RTL="$OUT/basis_rtl.vvp"
-gen_compile "$GEN_TILE_V" "$LB_GEN" "$LB_TB" \
-    || { cat "$LB_GEN.compile.log" >&2; die "compile of the generated-tile basis bench failed"; }
-rtl_compile "$LB_RTL" "$LB_TB" \
-    || { cat "$LB_RTL.compile.log" >&2; die "compile of the repository-composition basis bench failed"; }
-# basis_run <vvp> <log>: one bounded run of all 73 cases; prints the verdict
-basis_run() { rd_run basis "$LB_NAME" "$MAP" "$LB" "$LB/cases.txt" "$LB/basis.wiring" "$2" vvp "$1"; }
-# basis_cfg_ok <log>: exactly one ConfigBits/cfg readback per case == python decode of its stream
-basis_cfg_ok() { rd_cfg_ok case "$LB" "$LB/cases.txt" "$1"; }
-COV_RE='^COVERAGE: 4 BELs x 16 addresses = 64/64 one-hot cases; 4 all-ones, 5 all-zero cases; 73 cases loaded in sequence into one live tile$'
-basis_ok=1
-for comp in gen rtl; do
-    vvp_f="$LB_GEN"; [[ "$comp" == rtl ]] && vvp_f="$LB_RTL"
-    log="$OUT/basis_${comp}.log"
-    v="$(basis_run "$vvp_f" "$log")"
-    if [[ "$v" != PASS ]] || ! grep -qE "$COV_RE" "$log" \
-       || [[ "$(grep -c '^COVERAGE: BEL [A-D]: 16/16 addresses' "$log")" -ne 4 ]]; then
-        echo "  LUT basis [$comp]: FAIL (verdict $v or incomplete coverage; see $log)" >&2
-        tail -n 8 "$log" >&2; basis_ok=0; status=1; continue
-    fi
-    basis_cfg_ok "$log" || { echo "  LUT basis [$comp]: readback mismatch" >&2; basis_ok=0; status=1; }
-done
-if [[ "$basis_ok" -eq 1 ]]; then
-    gsum="$(grep -m1 '^PASS' "$OUT/basis_gen.log" | sed 's/^PASS: [^ ]* //')"
-    rsum="$(grep -m1 '^PASS' "$OUT/basis_rtl.log" | sed 's/^PASS: [^ ]* //')"
-    if [[ "$gsum" != "$rsum" ]]; then
-        echo "  LUT basis: compositions disagree (generated $gsum vs repository $rsum)" >&2; status=1
-    else
-        grep '^COVERAGE' "$OUT/basis_gen.log" | sed 's/^/  generated: /'
-        grep '^COVERAGE' "$OUT/basis_rtl.log" | sed 's/^/  repository: /'
-        echo "  generated: $(grep -m1 '^GEN_TILE:' "$OUT/basis_gen.log")"
-        echo "  LUT basis: PASS on both $gsum; readback == python decode for all 73 streams on both"
-    fi
-fi
+LB="$OUT/lut_basis"
+diag_setup basis "$LB" "$REPO/flow/lut_basis.py" "LUT basis stream generation failed"
+diag_drive basis "$LB"
 
 echo "--- scratch mutants vs the LUT basis (each must give a completed functional FAIL on the predicted cases) ---"
 python3 -I - "$GEN_TILE_V" "$T/lut4_ff_bel.v" "$OUT" <<'PYEOF' || die "could not build LUT basis mutants"
@@ -515,48 +506,22 @@ PYEOF
 #   lutin_C : BEL C inputs I0/I1 exchanged -> C one-hot addresses with bit0 != bit1, nothing else
 #   init56  : LUT entries 5/6 exchanged in the shared BEL module -> a05 and a06 on every BEL
 #   belcfg  : BEL A/B config slices exchanged -> every A and B all-ones / one-hot case
+# shellcheck disable=SC2034  # LBM_DESC is read by name (a nameref) through diag_mutants
 declare -A LBM_DESC=(
     [lutin_C]="LUT-input permutation: BEL C I0 <-> I1 (scratch LOGIC4.v)"
     [init56]="generated-BEL INIT-bit swap: LUT entries 5 <-> 6 (scratch lut4_ff_bel.v, all four BELs)"
     [belcfg]="BEL A <-> BEL B ConfigBits slices swapped (scratch LOGIC4.v)"
 )
+# shellcheck disable=SC2317  # reached by name only, through diag_mutants
 lbm_expect() {
     local x k
     case "$1" in
         lutin_C) echo C_a01 C_a02 C_a05 C_a06 C_a09 C_a10 C_a13 C_a14 ;;
         init56)  for x in A B C D; do echo "${x}_a05 ${x}_a06"; done ;;
         belcfg)  for x in A B; do echo "${x}_ones"; for k in $(seq -w 0 15); do echo "${x}_a$k"; done; done ;;
-    esac | tr ' ' '\n' | sort | xargs
-}
-n_lbm=0
-for m in lutin_C init56 belcfg; do
-    mvvp="$OUT/basis_mut_${m}.vvp"; mlog="$OUT/basis_mut_${m}.log"; crc=0
-    case "$m" in
-        lutin_C) gen_compile "$OUT/LOGIC4_mut_lutin_C.v" "$mvvp" "$LB_TB" || crc=$? ;;
-        init56)  gen_compile "$GEN_TILE_V" "$mvvp" "$LB_TB" "$OUT/lut4_ff_bel_mut_init56.v" || crc=$? ;;
-        belcfg)  gen_compile "$OUT/LOGIC4_mut_belcfg.v" "$mvvp" "$LB_TB" || crc=$? ;;
     esac
-    if [[ "$crc" -ne 0 ]]; then
-        cat "$mvvp.compile.log" >&2
-        echo "basis mutant '$m': FAIL (did not compile; a mutation must compile and fail functionally)" >&2
-        status=1; continue
-    fi
-    v="$(basis_run "$mvvp" "$mlog")"
-    if [[ "$v" != FUNC_FAIL ]]; then
-        echo "basis mutant '$m' (${LBM_DESC[$m]}): NOT caught (verdict $v; a timeout, simulator error or missing verdict never counts; see $mlog)" >&2
-        status=1; continue
-    fi
-    got="$(rd_failing_cases "$mlog")"
-    want="$(lbm_expect "$m")"
-    if [[ "$got" != "$want" ]]; then
-        echo "basis mutant '$m' (${LBM_DESC[$m]}): failing cases [$got] != predicted [$want]" >&2
-        status=1; continue
-    fi
-    basis_cfg_ok "$mlog" || { echo "basis mutant '$m': readback mismatch" >&2; status=1; continue; }
-    n_lbm=$((n_lbm + 1))
-    echo "basis mutant '$m' (${LBM_DESC[$m]}) caught: compiled; $(grep -m1 '^FAIL' "$mlog" | sed 's/^FAIL: //'); failing cases == predicted ($(echo "$got" | wc -w)/73): $got; ConfigBits == decoded on all"
-done
-[[ "$n_lbm" -eq 3 ]] || status=1
+}
+diag_mutants basis "$LB" "" "${RD_COUNT[basis]}" lbm_expect LBM_DESC lutin_C init56 belcfg
 
 # ---- 6. LUT-input directional route diagnostic (issue #176) -----------------
 # Diagnostic assembler-generated streams, NOT mapper output: proves that every
