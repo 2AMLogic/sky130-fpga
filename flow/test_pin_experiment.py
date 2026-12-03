@@ -5,6 +5,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _modload import load_module as _load  # noqa: E402
@@ -381,6 +382,222 @@ class Oracle(unittest.TestCase):
         self.assertFalse(pe.oracle_clean("61697 checks, 0 failures; 0/0 perturbations detected"))
         self.assertFalse(pe.oracle_clean("0 checks, 0 failures; 3/3 perturbations detected"))
         self.assertFalse(pe.oracle_clean(""))
+
+
+class _RecordingInit(list):
+    def __init__(self, bits, reads):
+        super().__init__(bits)
+        self._reads = reads
+
+    def __getitem__(self, idx):
+        self._reads.append(idx)
+        return super().__getitem__(idx)
+
+
+def lut_on_pins(pins, init_bits_or_fn, out=99):
+    """Build a LUT4 cell with explicit 4-pin mapping (int net id or None for 'x')."""
+    if callable(init_bits_or_fn):
+        bits = [
+            init_bits_or_fn({n: (idx >> k) & 1 for k, n in enumerate(pins) if n is not None})
+            for idx in range(16)
+        ]
+    else:
+        bits = list(init_bits_or_fn)
+    conn = {f"I{k}": [pins[k] if pins[k] is not None else "x"] for k in range(4)}
+    conn["O"] = [out]
+    return {
+        "type": "lut4_ff_bel",
+        "parameters": {"INIT": pe.init_str(bits), "FF": "0"},
+        "connections": conn,
+        "port_directions": {**{f"I{k}": "input" for k in range(4)}, "O": "output"},
+    }
+
+
+class CellEquivalence(unittest.TestCase):
+    def _record_reads(self):
+        orig = pe.init_bits
+        log = []
+
+        def wrapped(c):
+            reads = []
+            log.append((c, reads))
+            return _RecordingInit(orig(c), reads)
+
+        return mock.patch.object(pe, "init_bits", side_effect=wrapped), log
+
+    def test_widths_zero_through_four_visit_all_16_addresses_once(self):
+        cases = [
+            (0, [None, None, None, None], lambda v: 0),
+            (0, [None, None, None, None], lambda v: 1),
+            (1, [2, None, None, None], lambda v: v[2]),
+            (2, [2, 3, None, None], lambda v: v[2] ^ v[3]),
+            (3, [2, 3, 4, None], lambda v: (v[2] & v[3]) | v[4]),
+            (4, [2, 3, 4, 5], lambda v: (v[2] ^ v[3]) & (v[4] | v[5])),
+        ]
+        for width, pins, fn in cases:
+            with self.subTest(width=width, pins=pins):
+                c = lut_on_pins(pins, fn)
+                patcher, log = self._record_reads()
+                with patcher:
+                    nets, table = pe.cell_function(c)
+                self.assertEqual(len(nets), width)
+                self.assertEqual(len(log), 1)
+                reads = log[0][1]
+                self.assertEqual(len(reads), 16)
+                self.assertEqual(set(reads), set(range(16)))
+                for vals in itertools.product((0, 1), repeat=width):
+                    self.assertEqual(table[vals], fn(dict(zip(nets, vals))))
+
+                patcher, log = self._record_reads()
+                with patcher:
+                    witness = pe.cell_mismatch(c, c, None, None)
+                self.assertIsNone(witness)
+                self.assertEqual(len(log), 2)
+                for _, r in log:
+                    self.assertEqual(len(r), 16)
+                    self.assertEqual(set(r), set(range(16)))
+
+    def test_non_adjacent_live_pins_and_pin_permutation(self):
+        # Non-adjacent live pins in non-sorted net order: I0=5, I1=dangling(99), I2=2, I3=absent
+        live = {2, 5}
+        fn = lambda v: v[2] & (1 - v[5])
+        base = lut_on_pins([5, None, 2, None], fn)
+        base["connections"]["I1"] = [99]  # undriven dangling net -> don't-care under `live`
+        del base["connections"]["I3"]
+        del base["port_directions"]["I3"]
+
+        # Permute I0->I3 (net 5), I1->I0 (dangling), I2->I1 (net 2), I3->I2 (absent)
+        p = [3, 0, 1, 2]
+        var = pe.apply_plan({"cells": {"u": base}}, {"u": p})["cells"]["u"]
+        self.assertEqual(pe.pin_nets(var, live), [None, 2, None, 5])
+
+        patcher, log = self._record_reads()
+        with patcher:
+            b_nets, b_fn = pe.cell_function(base, live)
+            v_nets, v_fn = pe.cell_function(var, live)
+        self.assertEqual((b_nets, b_fn), (v_nets, v_fn))
+        self.assertEqual(b_nets, (2, 5))
+        for _, reads in log:
+            self.assertEqual(len(reads), 16)
+            self.assertEqual(set(reads), set(range(16)))
+
+        patcher, log = self._record_reads()
+        with patcher:
+            witness = pe.cell_mismatch(base, var, live, live)
+        self.assertIsNone(witness)
+        self.assertEqual(len(log), 2)
+        for _, reads in log:
+            self.assertEqual(len(reads), 16)
+            self.assertEqual(set(reads), set(range(16)))
+
+    def test_cell_function_early_rejection_on_floating_pin_dependence(self):
+        # Width 1 on I1 (floating I0, I2, I3): first two addresses for vals=(0,) are 0 then 8 (I3=1)
+        bits = [0] * 16
+        bits[8] = 1
+        c = lut_on_pins([None, 7, None, None], bits)
+        patcher, log = self._record_reads()
+        with patcher, self.assertRaisesRegex(ValueError, "unconnected"):
+            pe.cell_function(c)
+        self.assertEqual(log[0][1], [0, 8])
+
+        # Width 2 on non-adjacent I0=5, I2=2 (floating I1, I3): disagree at vals=(1, 0), I1=1, I3=0 (idx=6)
+        bits = [((idx >> 2) & 1) ^ (idx & 1) for idx in range(16)]
+        bits[6] ^= 1
+        c2 = lut_on_pins([5, None, 2, None], bits)
+        patcher, log = self._record_reads()
+        with patcher, self.assertRaisesRegex(ValueError, "unconnected"):
+            pe.cell_function(c2)
+        reads = log[0][1]
+        self.assertLess(len(reads), 16)
+        self.assertEqual(reads[-1], 6)
+        self.assertEqual(len(reads), len(set(reads)))
+
+    def test_cell_mismatch_witness_and_early_rejection_for_floating_pin_dependence(self):
+        # Baseline: non-adjacent live pins I0=5, I2=2 computing net2 ^ net5
+        base = lut_on_pins([5, None, 2, None], lambda v: v[2] ^ v[5])
+        # Permuted variant: I1=2, I3=5 (floating I0, I2)
+        var = lut_on_pins([None, 2, None, 5], lambda v: v[2] ^ v[5])
+        vbits = pe.init_bits(var)
+        # Flip two addresses: (net2=0, net5=1, I0=0, I2=1 -> idx=12) and (net2=1, net5=1, I0=1, I2=1 -> idx=15)
+        vbits[12] ^= 1
+        vbits[15] ^= 1
+        var["parameters"]["INIT"] = pe.init_str(vbits)
+
+        patcher, log = self._record_reads()
+        with patcher:
+            witness = pe.cell_mismatch(base, var, None, None)
+        self.assertEqual(
+            witness,
+            "output 0 != baseline 1 at nets {2: 0, 5: 1}, pin values {'I0': 0, 'I2': 1}",
+        )
+        self.assertEqual(len(log), 2)
+        self.assertEqual(len(log[0][1]), 16)
+        v_reads = log[1][1]
+        self.assertEqual(v_reads, [0, 4, 1, 5, 8, 12])
+        self.assertNotIn(15, v_reads)
+
+    def test_cell_mismatch_first_witness_order_width_zero_and_four(self):
+        # Width 0: floating pins I0..I3 in pin order -> I3 varies fastest, so idx=8 precedes idx=4
+        base0 = lut_on_pins([None, None, None, None], [0] * 16)
+        vbits0 = [0] * 16
+        vbits0[4] = 1
+        vbits0[8] = 1
+        var0 = lut_on_pins([None, None, None, None], vbits0)
+        patcher, log = self._record_reads()
+        with patcher:
+            w0 = pe.cell_mismatch(base0, var0, None, None)
+        self.assertEqual(
+            w0,
+            "output 1 != baseline 0 at nets {}, pin values {'I0': 0, 'I1': 0, 'I2': 0, 'I3': 1}",
+        )
+        self.assertEqual(log[1][1], [0, 8])
+
+        # Width 4: pins [9, 3, 7, 5] -> sorted nets (3, 5, 7, 9); flip vals=(0,0,1,0) -> idx=4 and (1,1,1,1) -> idx=15
+        base4 = lut_on_pins([9, 3, 7, 5], [0] * 16)
+        vbits4 = [0] * 16
+        vbits4[4] = 1
+        vbits4[15] = 1
+        var4 = lut_on_pins([9, 3, 7, 5], vbits4)
+        patcher, log = self._record_reads()
+        with patcher:
+            w4 = pe.cell_mismatch(base4, var4, None, None)
+        self.assertEqual(
+            w4,
+            "output 1 != baseline 0 at nets {3: 0, 5: 0, 7: 1, 9: 0}, pin values {}",
+        )
+        self.assertEqual(log[1][1], [0, 1, 4])
+
+    def test_cell_mismatch_distinct_outcomes_malformed_baseline_and_changed_nets(self):
+        good = lut_on_pins([2, None, 3, None], lambda v: v[2] ^ v[3])
+
+        # Malformed baselines -> Unsupported
+        bad_float = lut_on_pins([2, None, 3, None], [0] * 15 + [1])
+        with self.assertRaisesRegex(pe.Unsupported, "baseline cell:.*unconnected"):
+            pe.cell_mismatch(bad_float, good, None, None)
+
+        bad_dup = lut_on_pins([2, 2, None, None], [0] * 16)
+        with self.assertRaisesRegex(pe.Unsupported, "baseline cell:.*several pins"):
+            pe.cell_mismatch(bad_dup, good, None, None)
+
+        bad_init = lut_on_pins([2, None, 3, None], [0] * 16)
+        bad_init["parameters"]["INIT"] = "0101"
+        with self.assertRaisesRegex(pe.Unsupported, "baseline cell:.*unexpected INIT"):
+            pe.cell_mismatch(bad_init, good, None, None)
+
+        # Changed connected net sets -> rejection message without reading variant INIT
+        for label, vpins in [
+            ("replaced", [2, None, 4, None]),
+            ("dropped", [2, None, None, None]),
+            ("added", [2, 4, 3, None]),
+            ("duplicated", [2, 2, None, None]),
+        ]:
+            with self.subTest(case=label):
+                var = lut_on_pins(vpins, [0] * 16)
+                patcher, log = self._record_reads()
+                with patcher:
+                    witness = pe.cell_mismatch(good, var, None, None)
+                self.assertEqual(witness, "connected input nets differ from baseline (not a pin permutation)")
+                self.assertEqual(len(log), 1)  # only baseline INIT was read
 
 
 if __name__ == "__main__":
