@@ -6,6 +6,17 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
+### 2026-12-03
+
+- **PR #421**: fix(flow): share FABulous setup and create bitstream prerequisite logs on fresh builds
+- **PR #420**: refactor(signoff): build each summary citation with one link() call
+- **PR #417**: docs: mark sdf_sanitize_names.py retired, superseded by klt v0.8.0
+- **Issue #419** (closed): Share FABulous venv bootstrap and bitstream.sh prerequisite runner in flow/install_oss_cad_suite.sh
+- **Issue #416** (closed): Build characterization report links from one path at each call site
+- **Issue #393** (closed): Remove flow/sdf_sanitize_names.py: unwired workaround superseded by klt v0.8.0
+
 ### 2026-11-30
 
 - **Issue #406** (closed): Guide WORK_PLAN docs PRs can never satisfy the Judge #15220 fast-path receipt: no renderer or receipt tooling exists in this repo
