@@ -10,6 +10,12 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ### 2026-12-03
 
+- **PR #430**: refactor(flow): hoist the shared --target/--update report lifecycle of drc.sh and erc.sh into report_check.sh
+- **PR #427**: refactor(flow): share single-pass LUT4 assignment enumeration
+- **PR #422**: docs: condense lvs.sh header, fix the LVS extract pattern in the guides
+- **Issue #424** (closed): Consolidate shared --target/--update GDS report lifecycle of flow/drc.sh and flow/erc.sh into flow/report_check.sh
+- **Issue #423** (closed): Simplify LUT4 assignment enumeration in the pin-equivalence checks
+- **Issue #418** (closed): Consolidate the LVS driver instructions and correct the documented filler-cell pattern
 - **PR #421**: fix(flow): share FABulous setup and create bitstream prerequisite logs on fresh builds
 - **PR #420**: refactor(signoff): build each summary citation with one link() call
 - **PR #417**: docs: mark sdf_sanitize_names.py retired, superseded by klt v0.8.0
