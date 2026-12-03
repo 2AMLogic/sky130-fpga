@@ -232,13 +232,15 @@ since the generic-cell `design/netlist/logic_tile_netlist.v` cannot
 topologically match a `sky130_fd_sc_hd`-built layout (see
 `design/README.md`). Precisely:
 
-- **What it checks**: every `sky130_fd_sc_hd` standard-cell instance is
-  abstracted to a pin-only black box on both sides (`klt extract
-  --abstract-cells 'sky130_fd_sc_hd__*' --def-net-names`), so the compare
-  is device/net/pin *topology* only — 44 standard-cell instances, 0
-  mismatches, `counts.pins`/`counts.nets` both sides matching once the
+- **What it checks**: every non-filler `sky130_fd_sc_hd` standard-cell
+  instance is abstracted to a pin-only black box on both sides (`klt
+  extract --abstract-cells 'sky130_fd_sc_hd__[!f]*' --def-net-names` — the
+  exact extraction pattern, its rationale and the operating instructions
+  for every mode are `flow/README.md`'s `flow/lvs.sh` section), so the
+  compare is device/net/pin *topology* only — 44 standard-cell instances,
+  0 mismatches, `counts.pins`/`counts.nets` both sides matching once the
   layout's internal, DEF-recovered net names are demoted from top-level
-  pins via `--pins` (see `flow/README.md`'s `flow/lvs.sh` section).
+  pins via `--pins`.
 - **Power connectivity (issue #69): `match`.** `klt lvs` also runs an
   inline power-connectivity check over the layout-side netlist, and
   `flow/lvs.sh` now leaves it on and refuses any report where it is not
