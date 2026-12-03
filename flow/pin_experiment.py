@@ -256,6 +256,24 @@ def apply_plan(mod, plan, permute_init_too=True, registered=False):
 
 
 # ------------------------------------------------------------------ equivalence
+def lut_assignments(pins, nets):
+    """Yield (vals, idx, floating) for every physical LUT4 pin assignment.
+
+    Enumerates `vals` over all assignments to `nets` (in order) and, for each,
+    varies only the unconnected pins (`pins[k] is None`) in ascending pin order.
+    Visits all 16 LUT4 INIT addresses once on a full traversal.
+    """
+    net_pos = {n: i for i, n in enumerate(nets)}
+    connected = tuple((k, net_pos[n]) for k, n in enumerate(pins) if n is not None)
+    floating = tuple(k for k, n in enumerate(pins) if n is None)
+    floating_names = tuple(f"I{k}" for k in floating)
+    for vals in itertools.product((0, 1), repeat=len(nets)):
+        base = sum(vals[pos] << k for k, pos in connected)
+        for fvals in itertools.product((0, 1), repeat=len(floating)):
+            idx = base | sum(bit << k for k, bit in zip(floating, fvals))
+            yield vals, idx, dict(zip(floating_names, fvals))
+
+
 def cell_function(c, live=None):
     """{net-assignment tuple -> output} over the cell's connected nets (sorted by id).
     Unconnected pins are enumerated over both values; the output must not depend on
@@ -266,15 +284,10 @@ def cell_function(c, live=None):
     if len(nets) != len([n for n in pins if n is not None]):
         raise ValueError("one net on several pins")
     fn = {}
-    for vals in itertools.product((0, 1), repeat=len(nets)):
-        val = dict(zip(nets, vals))
-        outs = set()
-        for dc in itertools.product((0, 1), repeat=NPINS):
-            idx = sum(((val[n] if n is not None else dc[k]) & 1) << k for k, n in enumerate(pins))
-            outs.add(init[idx])
-        if len(outs) != 1:
+    for vals, idx, _ in lut_assignments(pins, nets):
+        out = init[idx]
+        if fn.setdefault(vals, out) != out:
             raise ValueError("output depends on an unconnected pin")
-        fn[vals] = outs.pop()
     return tuple(nets), fn
 
 
@@ -475,13 +488,11 @@ def cell_mismatch(bc, vc, lb, lv):
     if sorted(n for n in vpins if n is not None) != list(nets):
         return "connected input nets differ from baseline (not a pin permutation)"
     init = init_bits(vc)
-    for vals in itertools.product((0, 1), repeat=len(nets)):
-        val = dict(zip(nets, vals))
-        for dc in itertools.product((0, 1), repeat=NPINS):
-            idx = sum(((val[n] if n is not None else dc[k]) & 1) << k for k, n in enumerate(vpins))
-            if init[idx] != fn[vals]:
-                return (f"output {init[idx]} != baseline {fn[vals]} at nets {dict(zip(nets, vals))}, "
-                        f"pin values {dict((f'I{k}', dc[k]) for k in range(NPINS) if vpins[k] is None)}")
+    for vals, idx, floating in lut_assignments(vpins, nets):
+        out = init[idx]
+        if out != fn[vals]:
+            return (f"output {out} != baseline {fn[vals]} at nets {dict(zip(nets, vals))}, "
+                    f"pin values {floating}")
     return None
 
 
