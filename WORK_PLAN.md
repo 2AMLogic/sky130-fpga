@@ -8,7 +8,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T02:45:07Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T04:59:15Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -32,7 +32,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#423**: Simplify LUT4 assignment enumeration in the pin-equivalence checks
+- **#426**: Consolidate LUT-basis coverage check and step-5 replay scaffolding into flow/route_diag_helpers.sh and flow/generated_tile_replay.sh
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -44,13 +44,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#418**: Consolidate the LVS driver instructions and correct the documented filler-cell pattern
+- **#429**: Share open-flow synthesis, snapshot, and bit_gen cross-check helpers across nextpnr.sh, bitstream.sh, and blinky.sh
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#422**: docs: condense lvs.sh header, fix the LVS extract pattern in the guides
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -68,7 +68,7 @@ Issues carrying `loom:curated`.
 ## Proposed (Architect / Hermit)
 
 - **#254**: Remove the stranded def-unescape CLI mode: superseded by def-connections since klt 0.6.0, zero callers *(hermit)* *(held)*
-- **#424**: Consolidate shared --target/--update GDS report lifecycle of flow/drc.sh and flow/erc.sh into flow/report_check.sh *(hermit)*
+- **#428**: Remove the redundant host Icarus prerequisite from the blinky quick start and FABulous CI *(hermit)* *(held)*
 
 ## Epics
 
@@ -84,7 +84,7 @@ _None._
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 3 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 2 |
 | Architect / Hermit proposals | 2 |
