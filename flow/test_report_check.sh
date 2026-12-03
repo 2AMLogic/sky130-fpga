@@ -325,4 +325,162 @@ else
     bad "resolve_target_mode omitted" "mode=$TARGET_MODE target=${TARGET_DIR:-<unset>}"
 fi
 
+# select_target_layout / init_report_paths / finish_report (issue #424):
+# the --target/--update GDS-report lifecycle flow/drc.sh and flow/erc.sh
+# share, hoisted whole the way #265/#370 hoisted its parsing half. The
+# helpers exit on every refusal and on each completed mode, so each case
+# runs in its own command-substitution subshell against a fixture repo:
+# $T/layout is the committed layout, $T/other a --target directory,
+# $T/empty a directory without the GDS, $T/flow/build the BUILD_DIR.
+printf 'gds' > "$T/layout/logic_tile.gds"
+printf 'gds' > "$T/other/logic_tile.gds"
+mkdir -p "$T/empty"
+rm -rf "$T/flow"
+# fixture <target-mode> <layout-dir> <command...>: run a helper with the
+# driver-side variables the helpers consume, as plain assignments on
+# purpose -- a prefix assignment on a function call (`VAR=x func`) is
+# restored when the function returns, so the caller's echo after the call
+# would not see an input the helper leaves untouched (LAYOUT_DIR in
+# default mode). Always invoked inside a command-substitution subshell,
+# so nothing leaks into this script's own shell. The inputs are consumed
+# by the sourced helpers, which standalone analysis cannot see.
+# shellcheck disable=SC2034
+fixture() {
+    local in_mode="$1" in_layout="$2"; shift 2
+    REPO_ROOT="$T"
+    BUILD_DIR="$T/flow/build"
+    GDS_NAME="logic_tile.gds"
+    REPORT_NAME="logic_tile.x.json"
+    TARGET_MODE="$in_mode"
+    LAYOUT_DIR="$in_layout"
+    "$@"
+}
+
+got="$(fixture default "$T/layout" select_target_layout --update; echo "$MODE|$TARGET_MODE|$LAYOUT_DIR")"
+if [[ "$got" == "update|default|$T/layout" ]]; then
+    ok "select_target_layout --update -> update mode on the default layout"
+else
+    bad "select_target_layout --update" "got $got"
+fi
+got="$(fixture default "$T/layout" select_target_layout --target "$T/other/"; echo "$MODE|$TARGET_MODE|$LAYOUT_DIR")"
+if [[ "$got" == "check|target|$T/other" ]]; then
+    ok "select_target_layout --target <dir> -> target mode, LAYOUT_DIR switched (absolutized)"
+else
+    bad "select_target_layout --target <dir>" "got $got"
+fi
+got="$(fixture default "$T/layout" select_target_layout --target "$T/layout"; echo "$MODE|$TARGET_MODE|$LAYOUT_DIR")"
+if [[ "$got" == "check|default|$T/layout" ]]; then
+    ok "select_target_layout --target <repo>/layout -> default, LAYOUT_DIR unchanged"
+else
+    bad "select_target_layout --target <repo>/layout" "got $got"
+fi
+out="$(fixture default "$T/layout" select_target_layout --target "$T/other" --update 2>&1)"; src=$?
+if [[ $src -eq 1 && "$out" == "error: --target is read-only"*"drop --update" ]]; then
+    ok "select_target_layout --target + --update -> read-only refusal, rc=1"
+else
+    bad "select_target_layout --target + --update" "rc=$src out=$out"
+fi
+out="$(fixture default "$T/layout" select_target_layout --target "$T/nope" 2>&1)"; src=$?
+if [[ $src -eq 1 && "$out" == *"does not exist"* ]]; then
+    ok "select_target_layout nonexistent --target dir -> refused by target_dir_arg, rc=1"
+else
+    bad "select_target_layout nonexistent --target dir" "rc=$src out=$out"
+fi
+
+got="$(fixture default "$T/layout" init_report_paths && \
+       echo "$COMMITTED_GDS|$COMMITTED_REPORT|$RAW_REPORT|$GENERATED_REPORT|$TARGET_GDS")"
+want="$T/layout/logic_tile.gds|$T/layout/logic_tile.x.json|$T/flow/build/logic_tile.x.json.raw|$T/flow/build/logic_tile.x.json|layout/logic_tile.gds"
+if [[ "$got" == "$want" ]]; then
+    ok "init_report_paths default -> committed/raw/generated paths, repo-relative TARGET_GDS"
+else
+    bad "init_report_paths default" "want $want got $got"
+fi
+got="$(fixture target "$T/other" init_report_paths && echo "$GENERATED_REPORT|$TARGET_GDS")"
+if [[ "$got" == "$T/flow/build/target/logic_tile.x.json|$T/other/logic_tile.gds" && -d "$T/flow/build/target" ]]; then
+    ok "init_report_paths target -> scratch under build/target/ (created), absolute TARGET_GDS"
+else
+    bad "init_report_paths target" "got $got"
+fi
+out="$(fixture default "$T/empty" init_report_paths 2>&1)"; src=$?
+if [[ $src -eq 1 && "$out" == "error: no committed GDS at $T/empty/logic_tile.gds -- run flow/layout.sh --update first" ]]; then
+    ok "init_report_paths default, missing GDS -> committed-GDS diagnostic, rc=1"
+else
+    bad "init_report_paths default, missing GDS" "rc=$src out=$out"
+fi
+out="$(fixture target "$T/empty" init_report_paths 2>&1)"; src=$?
+if [[ $src -eq 1 && "$out" == "error: no logic_tile.gds in the --target directory $T/empty" ]]; then
+    ok "init_report_paths target, missing GDS -> --target directory diagnostic, rc=1"
+else
+    bad "init_report_paths target, missing GDS" "rc=$src out=$out"
+fi
+
+# finish_fixture <target-mode> <mode>: finish_report between a generated
+# and a committed fixture report; the subshell is what contains its exit.
+finish_fixture() (
+    TARGET_MODE="$1" MODE="$2" GENERATED_REPORT="$T/gen.json" \
+        COMMITTED_REPORT="$T/committed.json" finish_report
+)
+printf 'generated' > "$T/gen.json"
+rm -f "$T/committed.json"
+out="$(finish_fixture default update 2>&1)"; src=$?
+if [[ $src -eq 0 && "$out" == "=== report written to $T/committed.json ===" \
+      && "$(cat "$T/committed.json" 2>/dev/null)" == "generated" ]]; then
+    ok "finish_report --update -> copies over the committed report, exit 0"
+else
+    bad "finish_report --update" "rc=$src out=$out"
+fi
+rm -f "$T/committed.json"
+out="$(finish_fixture target check 2>&1)"; src=$?
+if [[ $src -eq 0 && "$out" == *"=== --target measurement written to $T/gen.json (read-only: nothing under layout/ or signoff/ was touched) ==="* \
+      && ! -e "$T/committed.json" ]]; then
+    ok "finish_report --target -> read-only completion printed, exit 0, nothing committed"
+else
+    bad "finish_report --target" "rc=$src out=$out"
+fi
+out="$(finish_fixture default check 2>&1)"; src=$?
+if [[ $src -eq 1 && "$out" == *"error: no committed report at $T/committed.json -- run '$0 --update' to create it"* ]]; then
+    ok "finish_report default, no committed report -> refused before the diff, rc=1"
+else
+    bad "finish_report default, no committed report" "rc=$src out=$out"
+fi
+printf 'committed' > "$T/committed.json"
+out="$(finish_fixture default check 2>&1)"; src=$?
+if [[ $src -eq 0 && -z "$out" && "$(cat "$T/committed.json")" == "committed" ]]; then
+    ok "finish_report default, committed report present -> returns silently for the driver's diff"
+else
+    bad "finish_report default, committed report present" "rc=$src out=$out"
+fi
+
+# Drift guard (issue #424), same shape as shape_contract above: flow/drc.sh
+# and flow/erc.sh must run the lifecycle through the three helpers and carry
+# none of the former hand-copied blocks, so a change to the refusal, the
+# scratch-path isolation or the completion message stays a one-file edit.
+lifecycle_contract() (
+    set -euo pipefail
+    bad=0
+    for base in drc.sh erc.sh; do
+        f="$HERE/$base"
+        for helper in select_target_layout init_report_paths finish_report; do
+            n="$(grep -c -E "^${helper}([[:space:]]|$)" "$f" || true)"
+            if [[ "$n" -ne 1 ]]; then
+                echo "FAIL lifecycle_contract: $base calls $helper $n times (want exactly 1)" >&2
+                bad=1
+            fi
+        done
+        if grep -q -e '--target is read-only' -e 'in the --target directory' \
+                  -e 'no committed GDS at' -e 'no committed report at' \
+                  -e '--target measurement written to' -e 'report written to' "$f"; then
+            echo "FAIL lifecycle_contract: $base re-inlines a block report_check.sh owns" >&2
+            bad=1
+        fi
+    done
+    exit "$bad"
+)
+out="$(lifecycle_contract 2>&1)"; src=$?
+if [[ $src -eq 0 && -z "$out" ]]; then
+    ok "drc.sh/erc.sh run the --target/--update lifecycle through the shared helpers only"
+else
+    bad "lifecycle helper contract across drc.sh/erc.sh" "rc=$src out=$out"
+fi
+
 exit "$rc_all"
