@@ -73,10 +73,17 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# LAYOUT_DIR, BUILD_DIR and REPORT_NAME are consumed by report_check.sh's
+# select_target_layout / init_report_paths / finish_report, not by this
+# file's own body (same SC2034 situation as report_check.sh's own MODE);
+# a directive covers the next command only, hence one per assignment.
+# shellcheck disable=SC2034
 LAYOUT_DIR="$REPO_ROOT/layout"
+# shellcheck disable=SC2034
 BUILD_DIR="$SCRIPT_DIR/build"
 GDS_NAME="logic_tile.gds"
 SPEC_NAME="erc_supply_spec.json"
+# shellcheck disable=SC2034
 REPORT_NAME="logic_tile.erc.json"
 TOP_CELL="logic_tile"
 PDK_VARIANT="sky130A"
@@ -85,22 +92,11 @@ ERC_PDK="sky130"
 # shellcheck source=./report_check.sh
 source "$SCRIPT_DIR/report_check.sh"
 
-# Issue #259: --target points the measurement at a GDS outside layout/.
-# Normalization and read-only guarantee identical to flow/drc.sh's: the
-# committed layout directory spelled explicitly behaves exactly as the
-# default; anything else refuses --update before anything is written.
-# (Parse and normalization are report_check.sh's
-# parse_target_update_mode + resolve_target_mode, shared with
-# flow/drc.sh -- issue #370 closed the empty-operand gap here too.)
-parse_target_update_mode "$@"
-resolve_target_mode
-if [[ "$TARGET_MODE" == "target" && "$MODE" == "update" ]]; then
-    echo "error: --target is read-only -- it measures a layout outside layout/ and never writes committed evidence; drop --update" >&2
-    exit 1
-fi
-if [[ "$TARGET_MODE" == "target" ]]; then
-    LAYOUT_DIR="$TARGET_DIR"
-fi
+# Issue #259: --target points the measurement at a GDS outside layout/,
+# strictly read-only (--update is refused before anything is written).
+# Parse, normalization and the refusal are report_check.sh's
+# select_target_layout, shared with flow/drc.sh.
+select_target_layout "$@"
 
 require_klt
 
@@ -134,48 +130,18 @@ print_pdk_version_banner "$PDK_VARIANT"
 # regardless of which klt computed it.
 KLT_VERSION="$(klt --version 2>/dev/null | awk '{print $2}')"
 
-mkdir -p "$BUILD_DIR"
-
-COMMITTED_GDS="$LAYOUT_DIR/${GDS_NAME}"
+# GDS/report paths (target mode's scratch copy under build/target/), the
+# missing-GDS refusal and the repo-relative vs absolute TARGET_GDS choice
+# are report_check.sh's init_report_paths, shared with flow/drc.sh.
+init_report_paths
 COMMITTED_SPEC="$SCRIPT_DIR/${SPEC_NAME}"
-# The committed copy always lives under layout/, even when --target points
-# the measurement elsewhere (issue #259); the diff against it is skipped in
-# target mode, so the variable is simply unused there.
-COMMITTED_REPORT="$REPO_ROOT/layout/${REPORT_NAME}"
-RAW_REPORT="$BUILD_DIR/${REPORT_NAME}.raw"
-# Target mode keeps its scratch report out of the default mode's path
-# (issue #259): a --target measurement must not overwrite the last
-# default-mode scratch copy -- mirrors sta-sweep.sh's build/sta_target/.
-GENERATED_REPORT="$BUILD_DIR/${REPORT_NAME}"
-if [[ "$TARGET_MODE" == "target" ]]; then
-    GENERATED_REPORT="$BUILD_DIR/target/${REPORT_NAME}"
-    mkdir -p "$BUILD_DIR/target"
-fi
-
-if [[ ! -f "$COMMITTED_GDS" ]]; then
-    if [[ "$TARGET_MODE" == "target" ]]; then
-        echo "error: no ${GDS_NAME} in the --target directory $LAYOUT_DIR" >&2
-    else
-        echo "error: no committed GDS at $COMMITTED_GDS -- run flow/layout.sh --update first" >&2
-    fi
-    exit 1
-fi
 if [[ ! -f "$COMMITTED_SPEC" ]]; then
     echo "error: no supply spec at $COMMITTED_SPEC" >&2
     exit 1
 fi
 
-# Run with repo-root-relative paths so the report's echoed `file`/`spec`
-# fields are identical across invoking hosts/checkout locations -- mirrors
-# flow/drc.sh's own absolute-path avoidance. Under --target (issue #259) the
-# input is the requested directory's GDS as an absolute path: that report is
-# scratch, never committed, so its "file" spelling carries no byte-stability
-# burden. The supply spec is always this script's own committed one -- it is
+# The supply spec is always this script's own committed one -- it is
 # part of the harness, not part of the measured layout.
-TARGET_GDS="layout/${GDS_NAME}"
-if [[ "$TARGET_MODE" == "target" ]]; then
-    TARGET_GDS="$COMMITTED_GDS"
-fi
 echo "=== klt erc ${GDS_NAME} (spec: flow/${SPEC_NAME}, top: ${TOP_CELL}) ==="
 if ! ( cd "$REPO_ROOT" && klt erc "$TARGET_GDS" "flow/${SPEC_NAME}" \
         --top "$TOP_CELL" --pdk "$ERC_PDK" --format json > "$RAW_REPORT" ); then
@@ -216,24 +182,10 @@ SPEC_SHA="$(sha256_of "$COMMITTED_SPEC")"
 python3 "$SCRIPT_DIR/erc_report_trim.py" "$RAW_REPORT" "$LAYOUT_SHA" "$SPEC_SHA" \
     "${KLT_VERSION:-unknown}" "$GENERATED_REPORT"
 
-if [[ "$MODE" == "update" ]]; then
-    cp "$GENERATED_REPORT" "$COMMITTED_REPORT"
-    echo "=== report written to ${COMMITTED_REPORT} ==="
-    exit 0
-fi
-
-if [[ "$TARGET_MODE" == "target" ]]; then
-    # Issue #259: a clean measurement of an uncommitted layout. No committed
-    # counterpart to diff against -- print where the trimmed report landed
-    # and stop, having touched nothing under layout/ or signoff/.
-    echo "=== --target measurement written to ${GENERATED_REPORT} (read-only: nothing under layout/ or signoff/ was touched) ==="
-    exit 0
-fi
-
-if [[ ! -f "$COMMITTED_REPORT" ]]; then
-    echo "error: no committed report at $COMMITTED_REPORT -- run '$0 --update' to create it" >&2
-    exit 1
-fi
+# --update write / --target read-only completion / missing committed
+# report are report_check.sh's finish_report, shared with flow/drc.sh;
+# it returns only in default check mode, for the diff below.
+finish_report
 
 if ! diff -u "$COMMITTED_REPORT" "$GENERATED_REPORT"; then
     echo "error: regenerated report differs from the committed copy at $COMMITTED_REPORT" >&2
