@@ -22,10 +22,11 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$REPO/flow/install_oss_cad_suite.sh"
 BUILD="$REPO/flow/build"
 FIX="$REPO/sim/bitstream"
 OUT="$BUILD/bitstream-run"
-PY="$BUILD/fab-venv/bin/python"
 TOOL="$REPO/flow/fasm_to_bitstream.py"
 
 "$REPO/flow/nextpnr.sh" | tail -3
@@ -33,22 +34,12 @@ W="$BUILD/nextpnr-run"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 echo "=== snapshot of the generated spec / ConfigMem / pip model ==="
-"$PY" "$TOOL" snapshot --spec "$BUILD/fabulous-run/.FABulous/bitStreamSpec.bin" \
-    --configmem "$BUILD/fabulous-run/Tile/LOGIC4/LOGIC4_ConfigMem.v" \
-    --pips "$W/io-model/.FABulous/pips.txt" --out "$OUT" --fabulous-version "$("$PY" -c 'import importlib.metadata as m; print(m.version("fabulous-fpga"))')"
+snapshot_fabulous_model "$W/io-model/.FABulous/pips.txt" "$OUT" "$BUILD"
 
 for d in top_io top_reg; do
     echo "=== $d ==="
     cp "$W/$d.fasm" "$OUT/$d.fasm"
-    python3 "$TOOL" summary "$W/$d.post.json" --out "$OUT/$d.mapped.json"
-    python3 "$TOOL" assemble --fasm "$OUT/$d.fasm" --snapshot "$OUT/fabric_spec.json" \
-        --mapped "$OUT/$d.mapped.json" --out "$OUT/$d" --filtered-fasm "$OUT/$d.logic.fasm"
-    "$BUILD/fab-venv/bin/bit_gen" genBitstream "$OUT/$d.logic.fasm" \
-        "$BUILD/fabulous-run/.FABulous/bitStreamSpec.bin" "$OUT/$d.fabulous.bin" >/dev/null 2>&1
-    cmp "$OUT/$d.bin" "$OUT/$d.fabulous.bin"
-    echo "bit_gen genBitstream (FABulous) output is byte-identical to the assembler's ($d.bin)"
-    sha="$(sha256sum "$OUT/$d.bin" | cut -d' ' -f1)"
-    echo "$d.bin sha256 $sha"
+    assemble_and_compare_bitgen "$d" "$W/$d.post.json" "$OUT/$d.fasm" "$OUT/fabric_spec.json" "$OUT" "$BUILD"
 done
 
 FILES="fabric_spec.json logic4_configmem.map top_io.fasm top_io.mapped.json top_io.bin top_io.wiring top_io.cfg top_reg.fasm top_reg.mapped.json top_reg.bin top_reg.wiring top_reg.cfg"
