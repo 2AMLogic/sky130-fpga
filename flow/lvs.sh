@@ -4,128 +4,35 @@
 # Run LVS comparing the tile layout (layout/logic_tile.gds) against its
 # as-built gate-level reference netlist -- the reproducibility harness for
 # T1 item 4 (LVS clean) of docs/design-evidence-tiers.md in
-# 2AMLogic/klayout-tools, per issue #12. Mirrors flow/layout.sh's and
-# flow/drc.sh's "regenerate from source every run" pattern.
-#
-# Reference-netlist form: per issue #12's curator notes, `design/netlist/
-# logic_tile_netlist.v` (flow/synth.sh's generic-cell netlist) cannot
-# topologically match a sky130_fd_sc_hd-built layout, so this uses `klt
-# lvs`'s documented "Digital gate-level LVS" path instead
-# (`reference.form = "gate-level-verilog"`, docs/cli/lvs.md): the layout
-# side is `klt extract --abstract-cells 'sky130_fd_sc_hd__[!f]*' --def-net-names`
-# against `layout/logic_tile.gds`, and the reference side is `klt
-# place-and-route`'s own as-built `verilog_path` netlist from the *same*
-# synthesize + place-and-route run (flow/layout.sh).
-#
-# Why the same run, not the already-committed GDS as-is (a real, live
-# finding from building this LVS evidence): re-running flow/layout.sh's
-# synth + place-and-route sequence in an environment whose yosys/OpenROAD
-# build differs from whatever produced the currently-committed
-# layout/logic_tile.gds/.par.json is not just *physically*
-# non-reproducible (differing wirelength/timing numbers -- already
-# documented in flow/layout.sh's own header) but can be *logically*
-# non-reproducible too: verified live building this issue's evidence, two
-# independent place-and-route runs in the *same* environment (same seed,
-# same synthesized netlist) produce a byte-identical as-built netlist and
-# report, but comparing an as-built netlist regenerated in a *different*
-# environment against the layout committed by yet another environment
-# found 8 `sky130_fd_sc_hd__mux4_2` instances (2 per `lut4_slice`, all 4
-# slices) that could not be topologically matched -- i.e. two
-# environments' synthesis genuinely picked a different (if functionally
-# equivalent) gate-level structure for those instances. An LVS "match" is
-# therefore only honest when the layout and its reference netlist come
-# from the identical run, which is what `--update` mode below does: it
-# refreshes layout/logic_tile.gds and layout/logic_tile.par.json (via
-# `flow/layout.sh --update`) together with layout/logic_tile.lvs.json, so
-# all three describe the same, LVS-proven circuit -- not scope creep onto
-# #9/#11, but the direct consequence of validating those artifacts here.
-# The default (non-`--update`) mode never writes to layout/ -- see "Usage"
-# below for what a mismatch there means.
-#
-# Escaped-identifier workaround: this design's `generate`-block RTL
-# (design/rtl/logic_tile.v's `g_slice[N].u_slice`) produces an as-built
-# netlist whose internal net/instance names are Verilog *escaped*
-# identifiers containing `[`, `]`, `.`, `/` -- a real `klt lvs` parsing gap
-# in its `reference.form = "gate-level-verilog"` converter, filed
-# generically at https://github.com/2AMLogic/klayout-tools/issues/1371.
-# This script works around that gap with a connectivity-preserving,
-# name-only rewrite (flow/lvs_sanitize_verilog.py) before handing the
-# netlist to `klt lvs` -- see that script's own header comment for why the
-# rewrite cannot change the compare's verdict. It also derives the layout
-# side's `--pins` allow-list from the same as-built netlist's own port
-# declarations (flow/lvs_declared_pins.py), since a flat `klt extract`
-# promotes every DEF-recovered internal net name to a top-level pin by
-# default, and this design's internal names would otherwise vastly
-# outnumber (and so, with no allow-list, never line up against) the
-# reference's genuine top-level ports.
+# 2AMLogic/klayout-tools, per issue #12. The full operating instructions
+# (the reference-netlist form, why the layout and its reference must come
+# from the same run, the escaped-identifier workaround, the
+# power-connectivity gate, the $PDK_ROOT auto-export) live in
+# flow/README.md's "flow/lvs.sh" section, and what the committed report
+# does and does not claim lives in layout/README.md's "LVS scope,
+# concretely". This header is the usage summary only (issue #418).
 #
 # Usage:
-#   ./flow/lvs.sh            # regenerate the as-built reference netlist
-#                              (flow/layout.sh, default check mode -- does
-#                              NOT touch layout/), extract the already-
-#                              committed layout/logic_tile.gds, run LVS,
-#                              and diff the (trimmed) report against the
-#                              committed copy under layout/. Exit 0 iff
-#                              status is "match" and the report is
-#                              unchanged; non-zero if either the layout is
-#                              stale for this environment's toolchain (see
-#                              above) or the report has drifted.
-#   ./flow/lvs.sh --update   # regenerate AND commit a fresh, mutually
-#                              consistent layout/logic_tile.gds,
-#                              logic_tile.par.json (via `flow/layout.sh
-#                              --update`), and logic_tile.lvs.json. Refuses
-#                              to write a non-"match" LVS report.
+#   ./flow/lvs.sh            # check mode: regenerate the as-built reference
+#                            # netlist (flow/layout.sh, check mode -- never
+#                            # writes to layout/), run LVS on the committed
+#                            # GDS, diff the trimmed report against the
+#                            # committed copy. Exit 0 iff status "match"
+#                            # and the report is unchanged.
+#   ./flow/lvs.sh --update   # also commit a fresh, mutually consistent
+#                            # logic_tile.gds, .par.json and .lvs.json.
 #   ./flow/lvs.sh --update-report
-#                            # regenerate the reference netlist exactly as
-#                              check mode does (layout/logic_tile.gds,
-#                              .def and .par.json are NOT touched), run LVS
-#                              against the committed GDS, and write only
-#                              layout/logic_tile.lvs.json. For a klt-only
-#                              change to the LVS compare itself (issue #69:
-#                              re-enabling power connectivity under a klt
-#                              carrying klayout-tools#2121) where the
-#                              committed layout must stay byte-identical.
-#                              Same refusal rules as --update. The reference
-#                              then comes from a different run than the GDS,
-#                              so a "match" here is a cross-run topological
-#                              match -- see layout/README.md's "LVS scope,
-#                              concretely" for why that is still honest.
+#                            # as check mode, but commit only .lvs.json.
 #   ./flow/lvs.sh --target <dir>
-#                            # run the same LVS against <dir>/logic_tile.gds
-#                              (a layout outside layout/, e.g. a regenerated
-#                              one under flow/build/) instead of the
-#                              committed GDS -- issue #259. Strictly
-#                              READ-ONLY: refuses --update and
-#                              --update-report, skips the committed-report
-#                              diff (no committed counterpart), writes the
-#                              trimmed report into flow/build/lvs/ only,
-#                              prints where it landed, and exits 0 on a
-#                              "match". The reference netlist is still
-#                              regenerated from this checkout's RTL exactly
-#                              as in check mode.
-#                              `--target <repo>/layout` is the default
-#                              spelled explicitly.
+#                            # strictly read-only LVS of <dir>/logic_tile.gds
+#                            # (issue #259): refuses both write modes and
+#                            # writes the trimmed report into flow/build/lvs/
+#                            # only. `<repo>/layout` is the default spelled
+#                            # explicitly.
 #
-# Every mode also refuses (exit non-zero) unless the report's
-# power_connectivity.status is "match": T1 item 11 cites this report for
-# the structural power-delivery claim (issue #69).
-#
-# Requires everything flow/layout.sh requires (klt, a native yosys build,
-# openroad, a resolvable sky130A PDK), plus nothing else -- LVS itself runs
-# fully headless via `klt`'s own bundled `klayout` Python package.
-#
-# Local-environment robustness: if $PDK_ROOT is unset, this script exports
-# it (and $PDK) from `klt pdk find`'s own resolved root before delegating
-# to flow/layout.sh. See flow/pdk_root.sh's own header comment for the full
-# rationale (a machine-local Docker-wrapper `openroad` detail, not a
-# klt/klayout-tools gap).
-#
-# Exit status: 0 iff LVS reports status "match" and (in the default,
-# non-`--update` mode) the trimmed report matches the committed copy;
-# non-zero otherwise. Under `--target <dir>` (issue #259) the committed-copy
-# comparison is skipped, so exit 0 means the target layout matched its
-# freshly regenerated reference -- never that any committed evidence
-# changed.
+# Both write modes refuse a non-"match" report; every mode refuses one whose
+# power_connectivity.status is not "match" (issue #69 -- T1 item 11 cites
+# this report). Exit 0 under --target never means committed evidence changed.
 
 set -euo pipefail
 
@@ -209,7 +116,9 @@ if [[ "$MODE" != "update" && ! -f "$COMMITTED_GDS" ]]; then
     exit 1
 fi
 
-# See "Local-environment robustness" above.
+# Rationale: the $PDK_ROOT auto-export note in flow/README.md's
+# "flow/lvs.sh" section, and flow/pdk_root.sh's own header comment for the
+# full detail.
 # shellcheck source=./pdk_root.sh
 source "$SCRIPT_DIR/pdk_root.sh"
 export_pdk_root_if_unset "$PDK_VARIANT"
@@ -295,8 +204,9 @@ DECLARED_PINS="$(python3 "$SCRIPT_DIR/lvs_declared_pins.py" "$AS_BUILT_NETLIST")
 #
 # In --update mode this is the GDS step 1 just (re)wrote, so it is
 # guaranteed to be from the same run as $AS_BUILT_NETLIST above. In the
-# default check mode it is whatever is already committed -- see the
-# "Why the same run" note above for what a mismatch there means.
+# default check mode it is whatever is already committed -- see
+# flow/README.md's "Why the same run" note ("flow/lvs.sh" section) for what
+# a mismatch there means.
 
 GATE_SPICE="$LVS_BUILD_DIR/${TOP_MODULE}.gate.spice"
 EXTRACT_RESPONSE="$LVS_BUILD_DIR/extract_response.json"

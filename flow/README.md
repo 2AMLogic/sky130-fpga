@@ -680,10 +680,17 @@ match`, fresh, engine named."*
 `sky130_fd_sc_hd`-built layout, so this uses `klt lvs`'s documented
 "Digital gate-level LVS" path instead (`reference.form =
 "gate-level-verilog"`, `docs/cli/lvs.md`): the layout side is `klt extract
---abstract-cells 'sky130_fd_sc_hd__*' --def-net-names` against
+--abstract-cells 'sky130_fd_sc_hd__[!f]*' --def-net-names` against
 `layout/logic_tile.gds`, and the reference side is `klt place-and-route`'s
 own as-built `verilog_path` netlist from the *same* synthesize +
-place-and-route run (`flow/layout.sh`).
+place-and-route run (`flow/layout.sh`). That extraction pattern is the
+literal argument `flow/lvs.sh` passes (`flow/test_signoff_target.sh`'s
+default and target cases assert it, so copy it verbatim): `[!f]*` rather
+than `*` keeps the physical-only `sky130_fd_sc_hd__fill_*` filler cells out
+of the abstraction, because `klt place-and-route`'s as-built netlist never
+emits them and a layout-side cell with no reference-side counterpart is a
+`topology` mismatch, not a connectivity defect. The full rationale sits
+beside the `klt extract` invocation in `flow/lvs.sh`.
 
 **Why the same run, not the committed GDS as some independent artifact** (a
 real, live finding from building this evidence): re-running
