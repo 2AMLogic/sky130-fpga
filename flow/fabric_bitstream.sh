@@ -7,16 +7,11 @@ source "$REPO/flow/tool_versions.sh"
 source "$REPO/flow/install_oss_cad_suite.sh"
 source "$REPO/flow/gate_sim_verdict.sh"
 BUILD="$REPO/flow/build"
-VENV="$BUILD/fab-venv"
 RUN="$BUILD/fabric-bitstream"
 FIX="$REPO/sim/bitstream/fabric_2x2"
 TOOL="$REPO/flow/fasm_to_bitstream.py"
 install_oss_cad_suite "$BUILD"
-if [[ ! -x "$VENV/bin/FABulous" ]] ||
-   [[ "$("$VENV/bin/FABulous" --version)" != "FABulous CLI $RECORDED_FABULOUS_VERSION" ]]; then
-    UV_CACHE_DIR="$BUILD/uv-cache" uv venv --clear --python python3 "$VENV"
-    UV_CACHE_DIR="$BUILD/uv-cache" uv pip install --python "$VENV/bin/python" "fabulous-fpga==$RECORDED_FABULOUS_VERSION"
-fi
+install_fabulous_venv "$BUILD"
 
 rm -rf "$RUN"
 mkdir -p "$RUN/utils"

@@ -24,18 +24,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-for t in iverilog vvp python3; do
-    command -v "$t" >/dev/null 2>&1 || { echo "error: $t not found on PATH; corpus verification NOT RUN" >&2; exit 2; }
-done
-# flow/nextpnr.sh diffs a log that embeds placer sub-timings ("... 0.00s"); on a
-# loaded shared host one of those can read 0.01s and trip the diff. Retry the
-# prerequisite step a bounded number of times before calling it a failure.
-ok=0
-for attempt in 1 2 3; do
-    if "$REPO/flow/bitstream.sh" >"$REPO/flow/build/corpus-prereq.log" 2>&1; then ok=1; break; fi
-    echo "note: flow/bitstream.sh attempt $attempt failed" >&2
-done
-[[ "$ok" -eq 1 ]] || {
-    echo "error: flow/bitstream.sh (toolchain/baseline) failed 3 times:" >&2
-    tail -15 "$REPO/flow/build/corpus-prereq.log" >&2; exit 2; }
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$REPO/flow/install_oss_cad_suite.sh"
+run_bitstream_prereq "corpus verification" corpus-prereq.log
 exec python3 "$REPO/flow/corpus_run.py" "$@"

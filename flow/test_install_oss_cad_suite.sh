@@ -9,10 +9,16 @@
 # (offline reuse), a corrupt cached archive beside a valid tree (refetch and
 # verify before use), a refetch that fails verification (abort, tree kept),
 # re-extraction from a cached archive without a refetch, and the yosys /
-# nextpnr version guard. Exit nonzero on any mismatch.
+# nextpnr version guard. Stub uv and bitstream.sh also exercise FABulous
+# installation and the prerequisite runner used by the experiment drivers.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# The fixture runs its own executables. Use the flow scratch tree by default
+# so hosts that mount /tmp noexec can run the test too.
+scratch_root="${TMPDIR:-$HERE/build}"
+mkdir -p "$scratch_root" || exit 1
+T="$(mktemp -d "$scratch_root/test-install.XXXXXX")" || exit 1
+trap 'rm -rf "$T"' EXIT
 rc_all=0
 expect() {  # expect <name> <want> <got>
     if [[ "$3" == "$2" ]]; then echo "ok   $1"; else echo "FAIL $1: want $2 got $3"; rc_all=1; fi
@@ -71,6 +77,8 @@ fi
 echo fetched >>"$CURL_STUB_LOG"
 S
 chmod +x "$STUBS/curl"
+[[ -x "$STUBS/curl" ]] || { echo "test stubs need an executable TMPDIR: $scratch_root" >&2; exit 1; }
+export PATH="$STUBS:$PATH"
 export CURL_STUB_FIXTURE="$TGZ"
 
 # run_install <build-dir> [corrupt-fetch]: sources the real pins, then the
@@ -81,10 +89,10 @@ run_install() {  # run_install <build-dir> [CURL_STUB_CORRUPT]
     local build="$1" corrupt="${2:-0}"
     (
         set -euo pipefail
-        export PATH="$STUBS:$PATH"
         export CURL_STUB_LOG CURL_STUB_CORRUPT="$corrupt"
         # shellcheck source=flow/tool_versions.sh
         source "$HERE/tool_versions.sh"
+        # shellcheck source=/dev/null
         source "$T/test-pins.sh"
         # shellcheck source=flow/install_oss_cad_suite.sh
         source "$HERE/install_oss_cad_suite.sh"
@@ -185,5 +193,110 @@ expect "version guard: nonzero exit" 1 "$rc"
 expect "version guard: no fetch (reuse path first)" 0 "$(wc -l <"$LOG")"
 grep -q "toolchain version mismatch" <<<"$out"
 expect "version guard: mismatch message" 0 "$?"
+
+# --- FABulous install, reuse, stale environment and post-install version guard
+export FAB_BUILD="$T/fab build"
+cat >"$STUBS/uv" <<'S'
+#!/usr/bin/env bash
+set -eu
+[[ "$UV_CACHE_DIR" == "$FAB_BUILD/uv-cache" ]]
+venv="$FAB_BUILD/fab-venv"
+echo "$1" >>"$FAB_BUILD/uv.calls"
+case "$1" in
+    venv)
+        [[ $# == 5 && $2 == --clear && $3 == --python && $4 == python3 && $5 == "$venv" ]]
+        mkdir -p "$venv/bin"
+        ;;
+    pip)
+        [[ $# == 5 && $2 == install && $3 == --python && $4 == "$venv/bin/python" && $5 == fabulous-fpga==* ]]
+        printf '#!/bin/sh\n[ "$1" = --version ] && echo "FABulous CLI %s"\n' \
+            "${FAB_STUB_VERSION:-${5#fabulous-fpga==}}" >"$venv/bin/FABulous"
+        chmod +x "$venv/bin/FABulous"
+        ;;
+    *) exit 2 ;;
+esac
+S
+chmod +x "$STUBS/uv"
+run_fab_install() (
+    set -euo pipefail
+    # shellcheck source=flow/install_oss_cad_suite.sh
+    source "$HERE/install_oss_cad_suite.sh"
+    RECORDED_FABULOUS_VERSION="$1" install_fabulous_venv "$FAB_BUILD"
+    declare -p VENV FAB_VENV_BUILT
+)
+out="$(run_fab_install 1.0)"; rc=$?
+expect "FABulous fresh install" 0 "$rc"
+expect "FABulous install banner" "=== FABulous FABulous CLI 1.0 (pinned 1.0) ===" "$(head -1 <<<"$out")"
+expect "FABulous venv path" "$FAB_BUILD/fab-venv" "$(val VENV "$out")"
+expect "FABulous install flag" 1 "$(val FAB_VENV_BUILT "$out")"
+out="$(run_fab_install 1.0)"; rc=$?
+expect "FABulous matching pin" 0 "$rc"
+expect "FABulous reuse flag" 0 "$(val FAB_VENV_BUILT "$out")"
+expect "FABulous reuse skips uv" $'venv\npip' "$(cat "$FAB_BUILD/uv.calls")"
+out="$(run_fab_install 2.0)"; rc=$?
+expect "FABulous changed pin" 0 "$rc"
+expect "FABulous rebuild flag" 1 "$(val FAB_VENV_BUILT "$out")"
+expect "FABulous version after rebuild" "FABulous CLI 2.0" "$("$FAB_BUILD/fab-venv/bin/FABulous" --version)"
+rm -f "$FAB_BUILD/fab-venv/bin/FABulous"
+out="$(FAB_STUB_VERSION=wrong run_fab_install 2.0 2>&1)"; rc=$?
+expect "FABulous rejects wrong version after install" 1 "$rc"
+grep -Fq 'wrong' <<<"$out"
+expect "FABulous mismatch reports installed version" 0 "$?"
+
+# --- run both entry points in a scratch checkout with a controlled PATH
+flow="$T/flow"; prereq_bin="$T/prereq-bin"
+mkdir -p "$flow" "$prereq_bin"
+cp "$HERE/"{corpus,pin_experiment,install_oss_cad_suite}.sh "$flow/"
+for tool in bash dirname mkdir tail wc; do
+    ln -s "$(command -v "$tool")" "$prereq_bin/$tool"
+done
+ln -s bash "$prereq_bin/iverilog"
+ln -s bash "$prereq_bin/vvp"
+cat >"$prereq_bin/python3" <<'S'
+#!/usr/bin/env bash
+printf '%s\n' "$@"
+S
+export ATTEMPTS="$T/attempts"
+cat >"$flow/bitstream.sh" <<'S'
+#!/usr/bin/env bash
+echo attempt >>"$ATTEMPTS"
+echo 'start of log'
+for n in {1..15}; do echo "detail $n" >&2; done
+[[ $(wc -l <"$ATTEMPTS") -ge ${PASS_ON:-1} ]]
+S
+chmod +x "$prereq_bin/python3" "$flow/bitstream.sh"
+
+out="$(PATH="$prereq_bin" "$flow/corpus.sh" --cases 'a b')"; rc=$?
+expect "corpus starts from a clean checkout" 0 "$rc"
+expect "corpus forwards driver arguments" "$(printf '%s\n' "$flow/corpus_run.py" --cases 'a b')" "$out"
+expect "clean checkout runs bitstream once" 1 "$(wc -l <"$ATTEMPTS")"
+grep -Fxq 'detail 15' "$flow/build/corpus-prereq.log"
+expect "corpus captures bitstream stderr" 0 "$?"
+
+: >"$ATTEMPTS"
+out="$(PATH="$prereq_bin" PASS_ON=2 "$flow/pin_experiment.sh" --case fan4 2>"$T/retry.err")"; rc=$?
+expect "experiment recovers on retry" 0 "$rc"
+expect "experiment forwards driver arguments" "$(printf '%s\n' "$flow/pin_experiment.py" --case fan4)" "$out"
+expect "experiment stops after second attempt" 2 "$(wc -l <"$ATTEMPTS")"
+grep -Fxq 'start of log' "$flow/build/pin-experiment-prereq.log"
+expect "experiment captures bitstream stdout" 0 "$?"
+
+: >"$ATTEMPTS"
+out="$(PATH="$prereq_bin" PASS_ON=4 bash -euc '
+    source "$1/install_oss_cad_suite.sh"
+    run_bitstream_prereq experiment failed.log "$2"
+' _ "$flow" "$T/alternate build" 2>&1)"; rc=$?
+expect "persistent failure exits 2" 2 "$rc"
+expect "persistent failure stops at three attempts" 3 "$(wc -l <"$ATTEMPTS")"
+expect "failure prints final 15 log lines" "$(tail -15 "$T/alternate build/failed.log")" "$(tail -15 <<<"$out")"
+[[ "$out" != *'start of log'* && "$out" == *'detail 15'* ]]
+expect "failure omits earlier log lines" 0 "$?"
+
+rm "$prereq_bin/vvp"
+: >"$ATTEMPTS"
+out="$(PATH="$prereq_bin" "$flow/pin_experiment.sh" 2>&1)"; rc=$?
+expect "missing tool exits 2" 2 "$rc"
+expect "missing tool names the experiment" "error: vvp not found on PATH; experiment NOT RUN" "$out"
+expect "missing tool skips bitstream" 0 "$(wc -l <"$ATTEMPTS")"
 
 exit "$rc_all"
