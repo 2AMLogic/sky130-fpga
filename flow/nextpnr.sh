@@ -40,13 +40,11 @@ source "$REPO/flow/tool_versions.sh"
 # shellcheck source=flow/install_oss_cad_suite.sh
 source "$REPO/flow/install_oss_cad_suite.sh"
 BUILD="$REPO/flow/build"
-mkdir -p "$BUILD/dl"
 
 # Only the regenerated model is needed here; the ~2 min integrated generated-tile
 # replay (issue #140) is run by a direct flow/fabulous.sh invocation, not repeated
 # for every nextpnr/bitstream/corpus run (fabulous.sh prints that it was skipped).
-FABULOUS_SKIP_TILE_REPLAY=1 "$REPO/flow/fabulous.sh" >"$BUILD/fabulous-for-nextpnr.out" 2>&1 || {
-    echo "flow/fabulous.sh failed:" >&2; tail -20 "$BUILD/fabulous-for-nextpnr.out" >&2; exit 1; }
+run_fabulous_model fabulous-for-nextpnr.out "$BUILD"
 
 # 2. pinned OSS CAD Suite (shared installer): fetch/verify/extract if needed,
 #    put its bin/ on PATH, check the yosys/nextpnr versions against the pins
@@ -57,7 +55,7 @@ SRC="$REPO/design/fabulous/nextpnr"
 W="$BUILD/nextpnr-run"
 rm -rf "$W"; mkdir -p "$W"
 RAW="$W/raw.log"
-{
+(
 echo "# flow/nextpnr.sh: yosys $YV / $NV"
 echo "# model: flow/fabulous.sh output (.FABulous/{bel.v3,pips}.txt of the LOGIC4 fabric)"
 echo "\$ yosys -p 'synth_fabulous -top top -noiopad -extra-plib prims.v -json top.json' top.v"
@@ -82,24 +80,13 @@ cat "$W/top_io.fasm"
 # second BEL (FF=1) so EN/SR are routed nets. `clk` is the BEL's implicit
 # UserCLK (no fabric pin, no pad): strip the unconnected top port from the JSON.
 echo "# --- issue #74 registered design: top_reg.v (EN/SR routed, clk implicit) ---"
-echo "\$ yosys -p 'synth_fabulous -top top -ff \$_SDFFE_PP0P_ x -extra-plib prims.v -extra-plib io_prims.v -extra-map io_map.v -extra-map ff_map.v -cells-map cells_map.v -json top_reg.json' top_reg.v"
-yosys -q -p "synth_fabulous -top top -ff \$_SDFFE_PP0P_ x -extra-plib $SRC/prims.v -extra-plib $SRC/io_prims.v -extra-map $SRC/io_map.v -extra-map $SRC/ff_map.v -cells-map $SRC/cells_map.v -json $W/top_reg.raw.json" "$SRC/top_reg.v"
-python3 - "$W/top_reg.raw.json" "$W/top_reg.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-m = d["modules"]["top"]
-bits = set(m["ports"]["clk"]["bits"])
-assert not any(bits & set(b) for c in m["cells"].values() for b in c["connections"].values()), "clk is connected to a cell"
-del m["ports"]["clk"]
-json.dump(d, open(sys.argv[2], "w"))
-print("stripped the unconnected top-level port clk (implicit UserCLK)")
-PY
+synth_fabulous_reg "$SRC/top_reg.v" "$W/top_reg.json" "$SRC" || exit 1
 echo "\$ FAB_ROOT=<run>/io-model nextpnr-generic --uarch fabulous --json top_reg.json -o pcf=top_reg.pcf -o fasm=top_reg.fasm"
 FAB_ROOT="$W/io-model" nextpnr-generic --uarch fabulous --json "$W/top_reg.json" \
     -o pcf="$SRC/top_reg.pcf" -o fasm="$W/top_reg.fasm" --write "$W/top_reg.post.json"
 echo "# --- top_reg.fasm ---"
 cat "$W/top_reg.fasm"
-} >"$RAW" 2>&1 || { echo "yosys/nextpnr FAILED; see $RAW" >&2; tail -20 "$RAW" >&2; exit 1; }
+) >"$RAW" 2>&1 || { echo "yosys/nextpnr FAILED; see $RAW" >&2; tail -20 "$RAW" >&2; exit 1; }
 
 # Expected-FAIL probes. Each must fail in nextpnr with the recorded message;
 # yosys must still succeed (its output is shown if it does not).
@@ -125,32 +112,28 @@ probe ports "$SRC/top_ports.v" "must be PAD" \
     "4-input function on top-level ports" "-cells-map $SRC/cells_map.v"
 # No constant driver: top.v with u0.I1 tied to 1'b0 packs a $PACKER_GND net
 # that the router cannot reach.
-probe const "$SRC/top_const.v" 'Failed to find a route .*\$PACKER_GND' \
+probe const "$SRC/top_const.v" 'Failed to find a route .*[$]PACKER_GND' \
     "top.v with one LUT input tied to 1'b0"
 grep -q "Routing design failed" "$W/probe-const.log"
 
 grep -q "Routing complete" "$RAW"
 # ADR-0005 constant check: nextpnr always creates the $PACKER_GND/VCC nets and
 # their driver cells; what must not survive packing is any *sink* on them.
-python3 - "$W/top_io.post.json" <<'PY'
+python3 - "$W/top_io.post.json" "$W/top_reg.post.json" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1]))["modules"]["top"]
-bits = {b for n in ("$PACKER_GND", "$PACKER_VCC") for b in d["netnames"][n]["bits"]}
-users = [(c, p) for c, v in d["cells"].items() if not c.endswith("_DRV")
-         for p, bs in v["connections"].items() if bits & set(bs)]
-if users:
-    sys.exit("constant driver needed by: %s" % users)
+
+def check_no_constant_sinks(design):
+    bits = {b for n in ("$PACKER_GND", "$PACKER_VCC") for b in design["netnames"][n]["bits"]}
+    users = [(c, p) for c, v in design["cells"].items() if not c.endswith("_DRV")
+             for p, bs in v["connections"].items() if bits & set(bs)]
+    if users:
+        sys.exit("constant driver needed by: %s" % users)
+
+check_no_constant_sinks(json.load(open(sys.argv[1]))["modules"]["top"])
 print("no cell pin uses $PACKER_GND/$PACKER_VCC")
-PY
-# Same check for the registered design: the FF BEL's EN/SR are routed nets.
-python3 - "$W/top_reg.post.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))["modules"]["top"]
-bits = {b for n in ("$PACKER_GND", "$PACKER_VCC") for b in d["netnames"][n]["bits"]}
-users = [(c, p) for c, v in d["cells"].items() if not c.endswith("_DRV")
-         for p, bs in v["connections"].items() if bits & set(bs)]
-if users:
-    sys.exit("constant driver needed by: %s" % users)
+# The registered design also needs one FF BEL with routed EN, SR and I0.
+d = json.load(open(sys.argv[2]))["modules"]["top"]
+check_no_constant_sinks(d)
 ffs = {c: v for c, v in d["cells"].items() if v["parameters"].get("FF") == "1"}
 assert len(ffs) == 1, ffs
 for c, v in ffs.items():
