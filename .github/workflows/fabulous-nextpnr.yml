@@ -100,12 +100,12 @@ jobs:
       # python3-tk: FABulous 2.2.0 imports tkinter at module load
       # (fabulous_repl.py), and flow/fabulous.sh builds its venv on the
       # runner's system python3, which ships without tkinter.
-      - name: Install runner prerequisites (uv, iverilog, python3-tk)
+      - name: Install runner prerequisites (uv, python3-tk)
         env:
           UV_VERSION: ${{ steps.pins.outputs.uv_version }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends iverilog python3-tk
+          sudo apt-get install -y --no-install-recommends python3-tk
           python3 -m venv "$RUNNER_TEMP/uv-venv"
           "$RUNNER_TEMP/uv-venv/bin/pip" install --quiet "uv==${UV_VERSION}"
           echo "$RUNNER_TEMP/uv-venv/bin" >> "$GITHUB_PATH"

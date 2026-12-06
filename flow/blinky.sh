@@ -43,9 +43,9 @@
 # SIM_TIMEOUT_SECONDS wall-clock budget; a timed-out run is always INFRA) and
 # the cfg cross-check (sim loader == python decoder == recorded cfg) holds.
 #
-# Prerequisites (host; see README "Quick start"): bash, python3, uv (FABulous
-# venv), Icarus Verilog (iverilog + vvp), curl/tar/sha256sum for the first
-# fetch (~750 MB download). Everything else lives under flow/build/.
+# Host prerequisites (see README "Quick start") include bash, python3, uv
+# (FABulous venv), timeout, and curl/tar/sha256sum for the first fetch (~750 MB).
+# The pinned OSS CAD Suite provides iverilog and vvp under flow/build/.
 # Usage: ./flow/blinky.sh
 set -euo pipefail
 
@@ -58,7 +58,7 @@ source "$REPO/flow/install_oss_cad_suite.sh"
 source "$REPO/flow/gate_sim_verdict.sh"
 gs_budget_check || exit 1
 
-for t in python3 uv curl tar sha256sum iverilog vvp timeout; do
+for t in python3 uv curl tar sha256sum timeout; do
     command -v "$t" >/dev/null 2>&1 || {
         echo "error: $t not found on PATH; blinky NOT RUN (see README 'Quick start' for the prerequisites)" >&2
         exit 2

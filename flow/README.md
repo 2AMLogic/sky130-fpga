@@ -418,8 +418,9 @@ assembles the FASM into a frame stream (byte-compared with FABulous
 line (`flow/gate_sim_verdict.sh` PASS/FUNC_FAIL/INFRA classifier under the
 `SIM_TIMEOUT_SECONDS` budget) with the cfg cross-check (sim loader == python
 decoder == recorded cfg) agreeing. EXPERIMENTAL single-LOGIC4 harness. Needs
-the `flow/nextpnr.sh` prerequisites plus Icarus Verilog and `uv`; the
-measured wall clock and tool versions are in `README.md`'s quick start.
+the `flow/nextpnr.sh` prerequisites, `uv` and `timeout`. The pinned OSS CAD
+Suite provides Icarus Verilog. The measured wall clock and tool versions are
+in `README.md`'s quick start.
 
 ### `flow/synth.sh` — generic-cell netlist (T1 item 1 follow-up)
 
