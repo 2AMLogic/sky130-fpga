@@ -8,6 +8,10 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-04
+
+- **PR #435**: Install Repo Skills 0.27.8
+
 ### 2026-12-03
 
 - **PR #433**: refactor(flow): share LUT-basis coverage and step-5 replay helpers
