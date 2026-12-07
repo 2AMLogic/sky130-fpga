@@ -16,13 +16,24 @@
 # Since issue #189 it also replays the three route diagnostic suites against the same
 # netlist (flow/gate_route_diag.sh): flow/route_diag.py -> sim/tb_route_diag.v,
 # flow/ctrl_route.py -> sim/tb_ctrl_route.v, flow/output_route.py -> sim/tb_output_route.v,
-# with legal-other-source negative controls (flow/route_diag_negative.py); every one of
-# those files is a path trigger below. Their logs (flow/build/gate-sim-bitstream/*.log)
-# are uploaded by the last step whether the job passes or fails.
+# with legal-other-source negative controls (flow/route_diag_negative.py). Their logs
+# (flow/build/gate-sim-bitstream/*.log) are uploaded by the last step whether the job
+# passes or fails.
 #
 # Label: experimental same-index switch matrix (ADR-0004/0005 Proposed),
 # zero-delay, functional only. No SDF/timing and no ratified-fabric claim;
 # this workflow only schedules checks that already exist.
+#
+# Trigger (issue #442): the pull_request paths filter is the directory form
+# flow-evidence.yml uses. Every file under flow/, sim/, design/rtl/,
+# layout/experimental/ and measurements/timing-characterization/ is a trigger by
+# construction, plus design/fabulous/tb_configmem_equiv.v (compiled by
+# flow/test_gate_sim_verdict.sh) and this file; a new helper under those roots
+# needs no entry. The earlier one-entry-per-consumed-file list was kept in step
+# by hand and had drifted (PRs #182, #243, #388 and #427 changed a file this
+# job loads and skipped it). Inputs read from outside those roots are not
+# triggers: design/fabulous/corpus/corpus.json and regbel_*.v, which
+# flow/check_regbel_fixtures.py reads.
 #
 # How CI obtains the sky130_fd_sc_hd Verilog models (decision, issue #130):
 #   * `ciel` (the volare successor; PyPI, Apache-2.0) run through `uvx` in a
@@ -60,43 +71,12 @@ name: gate-sim
 on:
   pull_request:
     paths:
+      - 'flow/**'
+      - 'sim/**'
+      - 'measurements/timing-characterization/**'
       - 'design/rtl/**'
-      - 'layout/experimental/**'
-      - 'sim/tb_logic_tile*.v'
-      - 'sim/bitstream_load.vh'
-      - 'sim/bitstream_parse.vh'
-      - 'sim/tile_dut.vh'
-      - 'sim/tb_lut_basis.v'
-      - 'flow/lut_basis.py'
-      - 'flow/fasm_to_bitstream.py'
-      - 'sim/tb_route_diag.v'
-      - 'sim/tb_ctrl_route.v'
-      - 'sim/tb_output_route.v'
-      - 'flow/route_diag.py'
-      - 'flow/ctrl_route.py'
-      - 'flow/output_route.py'
-      - 'flow/route_diag_negative.py'
-      - 'flow/test_route_diag_negative.py'
-      # shared per-case replay checks of gate-sim-bitstream.sh and gate_route_diag.sh (issue #260)
-      - 'flow/route_diag_helpers.sh'
-      - 'flow/gate_route_diag.sh'
-      - 'flow/test_gate_route_diag.sh'
-      - 'flow/check_regbel_fixtures.py'
-      - 'sim/bitstream/**'
-      - 'flow/gate-sim-bitstream.sh'
-      - 'flow/gate_sim_verdict.sh'
-      - 'flow/test_gate_sim_verdict.sh'
-      - 'flow/pdk_root.sh'
-      - 'flow/configmem_bad_inputs.py'
       - 'design/fabulous/tb_configmem_equiv.v'
-      - 'flow/test_sim_budget.sh'
-      - 'flow/sim_budget.py'
-      - 'sim/pin_fixture_replay.sh'
-      - 'sim/pin_fixture_negative.sh'
-      - 'flow/gate-sim-routed.sh'
-      - 'sim/sdf_port_interconnect/**'
-      - 'measurements/timing-characterization/records/20261114-sdf-port-interconnect-564db73.md'
-      - 'flow/tool_versions.sh'
+      - 'layout/experimental/**'
       - '.github/workflows/gate-sim.yml'
 
 permissions:
