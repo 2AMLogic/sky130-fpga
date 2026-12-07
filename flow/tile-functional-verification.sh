@@ -33,9 +33,13 @@
 # `<libs_ref>/sky130_fd_sc_hd/verilog` directory `klt pdk find` resolves
 # (flow/pdk_root.sh's sky130_cell_models_from_klt, issue #375 -- the
 # pre-#375 inline block queried the find result's bare root, where the
-# models never live, so that fallback never matched). The installed
-# revision is printed alongside the two verified digests and recorded in
-# the issue-#359 record.
+# models never live, so that fallback never matched). Each complete
+# candidate is checked with sky130_pdk_models_match (flow/tool_versions.sh,
+# issue #450), the one content check for the pair, which hashes each file
+# through standard input so a path containing a backslash cannot leak a
+# sha256sum escaping mark into the comparison. The installed revision is
+# printed alongside the two verified digests and recorded in the issue-#359
+# record.
 #
 # USE_POWER_PINS and FUNCTIONAL are deliberately left UNDEFINED in both
 # runs: the as-built netlist carries no supply pins, and only the models'
@@ -130,9 +134,7 @@ for c in "${PDK_ROOT:+$PDK_ROOT/sky130A/libs.ref/sky130_fd_sc_hd/verilog}" \
     d="${c%/}/"
     d="${d%/}"
     [[ -n "$c" && -f "$d/sky130_fd_sc_hd.v" && -f "$d/primitives.v" ]] || continue
-    m="$(sha256sum "$d/sky130_fd_sc_hd.v" | cut -d' ' -f1)"
-    p="$(sha256sum "$d/primitives.v" | cut -d' ' -f1)"
-    if [[ "$m" == "$RECORDED_PDK_MODELS_SHA256" && "$p" == "$RECORDED_PDK_PRIMITIVES_SHA256" ]]; then
+    if observed="$(sky130_pdk_models_match "$d")"; then
         MODELS_DIR="$d"
         # Report the revision the models actually came from: a ciel layout
         # resolves through .../versions/<sha>/..., so read it off the real
@@ -150,6 +152,7 @@ print(f"open_pdks {m.group(1)}" if m else "")' "$real")"
         fi
         break
     fi
+    read -r m p <<<"$observed"
     echo "note: model candidate $d does not hash-match the recorded digests (sky130_fd_sc_hd.v ${m:0:8}..., primitives.v ${p:0:8}...); skipping" >&2
 done
 if [[ -z "$MODELS_DIR" ]]; then
