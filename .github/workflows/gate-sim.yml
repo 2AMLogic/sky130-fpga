@@ -54,6 +54,11 @@
 #     bump cannot leave the two asserting different values, issue #269). If
 #     a future bump changes the models, that step fails loudly rather than
 #     silently simulating different cells.
+#   * Since issue #453 the fetch step retries `ciel enable` (three attempts,
+#     15 s apart): ciel's download aborts on a 5 s read stall, and one such
+#     timeout failed a PR's lane that could not cause it. Only the download
+#     is retried; the two sha256 checks still gate the result.
+#     flow/test_gate_sim_retry.sh replays the step with a stub uvx.
 #
 #   * Since issue #269 this workflow also runs
 #     sim/sdf_port_interconnect/run.sh -- the committed regression guard for
@@ -135,12 +140,48 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
 
+      # Hermetic replay of the fetch step's retry loop (stub uvx, no
+      # network). It runs before the real fetch so that a broken loop is
+      # reported as such, on its own, rather than hidden behind -- or mistaken
+      # for -- a failed download.
+      - name: 'PDK-fetch retry regression (stub uvx, issue #453)'
+        run: ./flow/test_gate_sim_retry.sh
+
       - name: Fetch pinned sky130_fd_sc_hd models (ciel, throwaway root)
         run: |
           PDK_ROOT="$RUNNER_TEMP/pdk"
-          uvx --from "ciel==${CIEL_VERSION}" ciel enable \
-            --pdk-root "$PDK_ROOT" --pdk-family sky130 \
-            -l sky130_fd_sc_hd "$PDK_OPEN_PDKS_REV"
+          # Bounded retry (issue #453). ciel downloads through httpx with the
+          # library's default 5 s read timeout and `ciel enable` exits 255 on
+          # any exception, so a single stalled read used to fail this step --
+          # and the whole lane -- for a PR that could not cause it (PR #449,
+          # run 47760074578). A failed attempt leaves nothing behind that the
+          # next one could mistake for a complete install: ciel stages the
+          # tarball in a system temp dir and removes the affected version
+          # directory on any download error before it exits (ciel 3.0.1,
+          # manage.py fetch). Only this download is retried, so a retry
+          # cannot mask model drift: the two sha256 checks below still run
+          # once, after the loop. flow/test_gate_sim_retry.sh replays this
+          # block with a stub uvx.
+          max_attempts=3
+          retry_delay=15
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+            echo "ciel enable: attempt ${attempt} of ${max_attempts}"
+            rc=0
+            uvx --from "ciel==${CIEL_VERSION}" ciel enable \
+              --pdk-root "$PDK_ROOT" --pdk-family sky130 \
+              -l sky130_fd_sc_hd "$PDK_OPEN_PDKS_REV" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              echo "ciel enable: attempt ${attempt} of ${max_attempts} succeeded"
+              break
+            fi
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              echo "ciel enable: attempt ${attempt} of ${max_attempts} failed (exit ${rc}); retrying in ${retry_delay} s" >&2
+              sleep "$retry_delay"
+            else
+              echo "ciel enable: attempt ${attempt} of ${max_attempts} failed (exit ${rc}); no attempts left" >&2
+              exit "$rc"
+            fi
+          done
           # Expected hashes from the shared committed source, not env:
           # flow/tool_versions.sh defines variables and functions only; it
           # runs no tool (issue #269).

@@ -292,7 +292,8 @@ requests touching anything under `flow/`, `sim/`, `design/rtl/`,
 these scripts load from `flow/` or `sim/` triggers the lane without an entry
 of its own (issue #442); runs `flow/gate-sim-bitstream.sh --negative`,
 `flow/gate-sim-routed.sh`, `flow/test_gate_sim_verdict.sh`,
-`flow/test_sim_budget.sh`, `flow/test_route_diag_negative.py` and
+`flow/test_sim_budget.sh`, `flow/test_gate_sim_retry.sh`,
+`flow/test_route_diag_negative.py` and
 `flow/test_gate_route_diag.sh`; EXPERIMENTAL, functional only, see below),
 `fabulous-nextpnr.yml` (G1 logs, plus the generated-versus-repository
 replay: `flow/fabulous.sh` runs `flow/generated_tile_replay.sh`, which replays
