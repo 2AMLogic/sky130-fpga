@@ -31,7 +31,7 @@
         "role": "hygiene",
         "path": ".github/workflows/gate-sim.yml",
         "passed": true,
-        "content_hash": "sha256:735c4be40b6bad24e317fda7dcdce9fd33075b52c1ee9b470231577a550877e7"
+        "content_hash": "sha256:79a739b4b3bc4d437d2e3e8c0b89179e4b57c532c57b618bec02180b007c395b"
       },
       {
         "check": "present",
