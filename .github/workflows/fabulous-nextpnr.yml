@@ -2,6 +2,13 @@
 # design/fabulous/nextpnr.log) from a fresh run of flow/fabulous.sh and
 # flow/nextpnr.sh in their default (verify, non --update-log) mode; either
 # script exits non-zero if its normalized log differs from the committed copy.
+# generator.log is checked by the direct flow/fabulous.sh step (which also
+# runs the integrated generated-tile replay). nextpnr.log is checked by the
+# flow/nextpnr.sh invocation inside flow/bitstream.sh (issue #448): that one
+# run both compares its normalized log with the committed copy and produces
+# the FASM the bitstream fixtures are assembled from, and bitstream.sh runs
+# it under pipefail, so a nextpnr drift fails the bitstream step before any
+# fixture is compared. There is no standalone nextpnr step.
 # It also reproduces the bitstream fixtures (flow/bitstream.sh) and the
 # routability-corpus fixtures (flow/corpus.sh, issue #129).
 #
@@ -115,7 +122,7 @@ jobs:
       # it has run flow/fabulous.sh, so install it here first with the shared
       # installer (same tarball, sha256 check, tool subset and .pin stamp the
       # flow scripts use, so flow/nextpnr.sh reuses this tree) and put its
-      # bin/ on PATH for both steps.
+      # bin/ on PATH for the generator step and every step after it.
       - name: Install pinned OSS CAD Suite (yosys for FABulous)
         run: |
           source flow/tool_versions.sh
@@ -126,14 +133,20 @@ jobs:
       - name: Reproduce generator.log (flow/fabulous.sh)
         run: ./flow/fabulous.sh
 
-      - name: Reproduce nextpnr.log (flow/nextpnr.sh)
-        run: ./flow/nextpnr.sh
-
+      # flow/bitstream.sh runs flow/nextpnr.sh with no arguments before any
+      # fixture work: nextpnr.sh regenerates the model (the generated-tile
+      # replay stays with the direct flow/fabulous.sh step above), compares
+      # its normalized log with the committed design/fabulous/nextpnr.log and
+      # exits non-zero on drift, and bitstream.sh (pipefail) fails with it
+      # before the fixture comparison (issue #448). On drift the step shows
+      # the stderr message and the tail of the diff; the raw and normalized
+      # nextpnr logs are in the uploaded artifact.
+      #
       # Issue #74 (experimental single-LOGIC4 harness): regenerate the
       # bitstream fixtures from the pinned mapper and require byte identity
       # with sim/bitstream/ (flow/bitstream.sh also checks FABulous's own
       # bit_gen against the assembler).
-      - name: Reproduce bitstream fixtures (flow/bitstream.sh)
+      - name: Reproduce nextpnr.log and bitstream fixtures (flow/bitstream.sh)
         run: ./flow/bitstream.sh
 
       # Issue #129: the routability corpus is the decision evidence for
