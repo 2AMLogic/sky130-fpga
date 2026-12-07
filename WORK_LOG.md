@@ -8,6 +8,13 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #445**: ci(gate-sim): trigger on directory roots instead of a hand-kept path list
+- **PR #444**: refactor(flow): share resolve_icarus13() via tool_versions.sh
+- **PR #440**: refactor(audit): drop drift allowances for superseded records
+- **PR #437**: fix: use the bundled Icarus for blinky and FABulous CI
+
 ### 2026-12-04
 
 - **PR #435**: Install Repo Skills 0.27.8
