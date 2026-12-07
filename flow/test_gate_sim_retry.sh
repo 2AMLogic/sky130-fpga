@@ -16,13 +16,12 @@
 # script the runner executes -- and replayed under the runner's shell flags
 # (bash -e -o pipefail) with
 #
-#   - a stub `uvx` on PATH standing in for `ciel enable`. It appends its argv
+#   - a Bash function `uvx` standing in for `ciel enable`. It appends its argv
 #     to a log, fails its first $STUB_UVX_FAIL_TIMES calls with ciel's exit
 #     status 255 (removing the version directory first, as ciel's fetch()
 #     does on any download error) and lays out the flat model tree on every
 #     later call; $STUB_UVX_CORRUPT names a model file to corrupt afterwards;
-#   - a stub `sleep` on PATH that records its argument (the real waits are
-#     not spent);
+#   - a Bash function `sleep` that records its argument without waiting;
 #   - a scratch $RUNNER_TEMP and $GITHUB_ENV;
 #   - a scratch root holding a copy of flow/tool_versions.sh whose two
 #     RECORDED_PDK_*_SHA256 values are rewritten to the stub files' hashes.
@@ -63,7 +62,10 @@ same() {
     if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1 (expected '$2', got '$3')"; fi
 }
 
-T="$(mktemp -d)"
+if ! T="$(mktemp -d)" || [[ -z "$T" ]]; then
+    echo "test_gate_sim_retry: could not create scratch directory" >&2
+    exit 1
+fi
 trap 'rm -rf "$T"' EXIT
 
 # ---- the step's run block, exactly as the runner would execute it ---------
@@ -89,49 +91,49 @@ if [[ ! -s "$FETCH_RUN" ]] || ! grep -q 'ciel enable' "$FETCH_RUN" \
     exit 1
 fi
 
-# ---- stubs on PATH ----------------------------------------------------------
-# The pins the replay forwards. Stand-ins on purpose: the stub accepts any
-# value, so the test never goes stale on a real pin bump.
+# ---- stubs inherited by Bash even when the scratch mount is noexec ---------
+# Use stand-in pins so a real pin bump needs no test changes.
 CIEL_VERSION="0.0.0-stub"
 REV="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 MODELS="stub sky130_fd_sc_hd cell models"
 PRIMITIVES="stub sky130_fd_sc_hd primitives"
 
-mkdir -p "$T/bin"
-cat >"$T/bin/uvx" <<'EOF'
-#!/usr/bin/env bash
-# stub for `uvx --from ciel==<version> ciel enable --pdk-root <root>
-#              --pdk-family sky130 -l <library> <revision>`
-set -uo pipefail
-echo "$*" >>"$STUB_CALLS"
-rev="${!#}"
-root=""
-prev=""
-for a in "$@"; do
-    [[ "$prev" == "--pdk-root" ]] && root="$a"
-    prev="$a"
-done
-vdir="$root/ciel/sky130/versions/$rev"
-if [ "$(wc -l <"$STUB_CALLS")" -le "${STUB_UVX_FAIL_TIMES:-0}" ]; then
-    rm -rf "$vdir"
-    echo "stub uvx: read timeout (simulated)"
-    exit 255
-fi
-d="$vdir/sky130A/libs.ref/sky130_fd_sc_hd/verilog"
-mkdir -p "$d" "$vdir/sky130A/libs.tech"
-printf '%s\n' "$STUB_MODELS_BYTES" >"$d/sky130_fd_sc_hd.v"
-printf '%s\n' "$STUB_PRIMITIVES_BYTES" >"$d/primitives.v"
-if [ "$STUB_UVX_CORRUPT" != "-" ]; then
-    printf 'x' >>"$d/$STUB_UVX_CORRUPT"
-fi
-ln -sfn "ciel/sky130/versions/$rev/sky130A" "$root/sky130A"
-echo "Version $rev enabled for the sky130 PDK."
-EOF
-cat >"$T/bin/sleep" <<'EOF'
-#!/usr/bin/env bash
-echo "$*" >>"$STUB_SLEEPS"
-EOF
-chmod +x "$T/bin/uvx" "$T/bin/sleep"
+# The Bash process replaying the workflow calls these exported functions.
+# shellcheck disable=SC2317
+uvx() {
+    printf '%s\n' "$*" >>"$STUB_CALLS" || return 1
+    # Check the workflow's root and revision before touching the PDK tree.
+    if [[ $# -ne 11 || "$5" != --pdk-root || "$6" != "$STUB_PDK_ROOT" ||
+          "${11}" != "$STUB_PDK_REV" ]]; then
+        echo "stub uvx: unexpected PDK root or revision" >&2
+        return 2
+    fi
+
+    local revision_path="ciel/sky130/versions/$STUB_PDK_REV"
+    local version_dir="$STUB_PDK_ROOT/$revision_path"
+    local model_dir="$version_dir/sky130A/libs.ref/sky130_fd_sc_hd/verilog"
+    local calls
+    calls=$(wc -l <"$STUB_CALLS") || return 1
+    if [[ "$calls" -le "$STUB_UVX_FAIL_TIMES" ]]; then
+        rm -rf "$version_dir" || return 1
+        echo "stub uvx: read timeout (simulated)"
+        return 255
+    fi
+
+    mkdir -p "$model_dir" "$version_dir/sky130A/libs.tech" || return 1
+    printf '%s\n' "$STUB_MODELS_BYTES" >"$model_dir/sky130_fd_sc_hd.v" || return 1
+    printf '%s\n' "$STUB_PRIMITIVES_BYTES" >"$model_dir/primitives.v" || return 1
+    case "$STUB_UVX_CORRUPT" in
+        sky130_fd_sc_hd.v|primitives.v) printf 'x' >>"$model_dir/$STUB_UVX_CORRUPT" || return 1 ;;
+    esac
+    ln -sfn "$revision_path/sky130A" "$STUB_PDK_ROOT/sky130A" || return 1
+    echo "Version $STUB_PDK_REV enabled for the sky130 PDK."
+}
+
+# shellcheck disable=SC2317
+sleep() {
+    printf '%s\n' "$*" >>"$STUB_SLEEPS"
+}
 
 # ---- scratch root: flow/tool_versions.sh with the stub files' hashes ------
 MODELS_SHA="$(printf '%s\n' "$MODELS" | sha256sum | awk '{print $1}')"
@@ -162,14 +164,15 @@ run_step() {
     : >"$T/sleep.calls"
     : >"$T/github_env"
     (
-        cd "$T/root" &&
-        PATH="$T/bin:$PATH" \
+        cd "$T/root" || exit 1
+        export -f uvx sleep || exit 1
         RUNNER_TEMP="$T/runner" GITHUB_ENV="$T/github_env" \
         CIEL_VERSION="$CIEL_VERSION" PDK_OPEN_PDKS_REV="$REV" \
         STUB_CALLS="$T/uvx.calls" STUB_SLEEPS="$T/sleep.calls" \
+        STUB_PDK_ROOT="$PDK_ROOT_DIR" STUB_PDK_REV="$REV" \
         STUB_UVX_FAIL_TIMES="$1" STUB_UVX_CORRUPT="$2" \
         STUB_MODELS_BYTES="$MODELS" STUB_PRIMITIVES_BYTES="$PRIMITIVES" \
-        bash --noprofile --norc -eo pipefail "$FETCH_RUN"
+        BASH_ENV='' bash --noprofile --norc -eo pipefail "$FETCH_RUN"
     ) >"$T/out" 2>&1 || RC=$?
 }
 
