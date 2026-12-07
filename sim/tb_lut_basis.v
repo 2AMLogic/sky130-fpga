@@ -37,45 +37,15 @@ module tb_lut_basis;
     `include "tile_dut.vh"
 
     // bitstream loader shared with the other generated-tile diagnostic benches
-    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include
+    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include,
+    // and WIRING_IN / WIRING_OUT say this suite's manifest carries both IN and
+    // OUT rows, each required for all four tracks
     `define TB_NAME "tb_lut_basis"
+    `define WIRING_IN
+    `define WIRING_OUT
     `include "bitstream_load.vh"
 
     localparam NENV = 6;
-
-    integer in_track [0:3];
-    integer out_track [0:3];
-
-    task read_wiring;
-        reg [8*8-1:0] kw, nm;
-        integer a, d, k, r, ok_all, end_seen, i, b;
-        begin
-            for (i = 0; i < 4; i = i + 1) begin in_track[i] = -1; out_track[i] = -1; end
-            ok_all = 1; end_seen = 0; grid_cols = 0; grid_rows = 0; lx = -1; ly = -1;
-            fd = $fopen(f_wire, "r");
-            if (fd == 0) begin $display("FAIL: tb_lut_basis: cannot open wiring"); $finish; end
-            r = $fscanf(fd, "%s", kw);
-            while (r == 1 && !end_seen) begin
-                if (kw == "GRID") r = $fscanf(fd, "%d %d", grid_cols, grid_rows);
-                else if (kw == "TILE") r = $fscanf(fd, "%d %d", lx, ly);
-                else if (kw == "IN") begin
-                    r = $fscanf(fd, "%d %d %d", a, d, k);
-                    if (a < 0 || a > 3 || in_track[a] != -1) ok_all = 0; else in_track[a] = 4*d + k;
-                end else if (kw == "OUT") begin
-                    r = $fscanf(fd, "%s %d %d", nm, d, k);
-                    b = (nm == "A") ? 0 : (nm == "B") ? 1 : (nm == "C") ? 2 : (nm == "D") ? 3 : -1;
-                    if (b < 0 || out_track[b] != -1) ok_all = 0; else out_track[b] = 4*d + k;
-                end else if (kw == "END") end_seen = 1;
-                else ok_all = 0;
-                if (!end_seen) r = $fscanf(fd, "%s", kw);
-            end
-            $fclose(fd);
-            for (i = 0; i < 4; i = i + 1) if (in_track[i] < 0 || out_track[i] < 0) ok_all = 0;
-            if (!ok_all || !end_seen || grid_cols < 1 || grid_rows < 3) begin
-                $display("FAIL: tb_lut_basis: bad wiring manifest"); $finish;
-            end
-        end
-    endtask
 
     // ------------------------------------------------------------ the checks
     integer checks = 0, fails = 0, case_fails = 0, ncase = 0, n_onehot = 0, n_ones = 0, n_zero = 0;

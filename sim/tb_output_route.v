@@ -45,33 +45,13 @@ module tb_output_route;
     `include "tile_dut.vh"
 
     // bitstream loader shared with the other generated-tile diagnostic benches
-    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include
+    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include.
+    // WIRING_IN and WIRING_OUT are left undefined: this suite's manifest has no
+    // track rows, so an IN or OUT row is rejected
     `define TB_NAME "tb_output_route"
     `include "bitstream_load.vh"
 
     localparam NENV = 6;
-
-    task read_wiring;
-        reg [8*8-1:0] kw;
-        integer r, ok_all, end_seen;
-        begin
-            ok_all = 1; end_seen = 0; grid_cols = 0; grid_rows = 0; lx = -1; ly = -1;
-            fd = $fopen(f_wire, "r");
-            if (fd == 0) begin $display("FAIL: tb_output_route: cannot open wiring"); $finish; end
-            r = $fscanf(fd, "%s", kw);
-            while (r == 1 && !end_seen) begin
-                if (kw == "GRID") r = $fscanf(fd, "%d %d", grid_cols, grid_rows);
-                else if (kw == "TILE") r = $fscanf(fd, "%d %d", lx, ly);
-                else if (kw == "END") end_seen = 1;
-                else ok_all = 0;
-                if (!end_seen) r = $fscanf(fd, "%s", kw);
-            end
-            $fclose(fd);
-            if (!ok_all || !end_seen || grid_cols < 1 || grid_rows < 3) begin
-                $display("FAIL: tb_output_route: bad wiring manifest"); $finish;
-            end
-        end
-    endtask
 
     // ------------------------------------------------------------ the checks
     // token code: N0 E1 S2 W3 (incoming track of that edge), A4 B5 C6 D7 (BEL output)
