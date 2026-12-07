@@ -10,6 +10,20 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ### 2026-12-07
 
+- **PR #456**: ci(gate-sim): retry the pinned ciel PDK fetch on a transient download failure
+- **PR #455**: sim: share the wiring-manifest reader across the four diagnostic benches
+- **PR #454**: refactor(flow): share the pinned SKY130 model-pair hash check via tool_versions.sh
+- **PR #449**: refactor(flow): share the guard-block replay setup between the stale-base-gate legs
+- **PR #452**: ci(fabulous-nextpnr): check nextpnr.log through bitstream.sh instead of a standalone step
+- **Issue #453** (closed): test flake: gate-sim's uncached, un-retried ciel PDK fetch fails the lane on a network read timeout
+- **Issue #441** (closed): Share read_wiring across the four diagnostic benches: one manifest grammar, four hand-copied readers (revisits the #268/#384 boundary)
+- **Issue #450** (closed): Share the pinned SKY130 model hash check between the SDF verification drivers
+- **Issue #447** (closed): Share the guard-block extraction and replay setup between legs 2 and 3 of flow/test_stale_base_gate.sh: cc1b9d4 had to widen the same awk needle twice
+- **Issue #448** (closed): Remove the standalone nextpnr step from FABulous CI
+- **Issue #442** (closed): Replace gate-sim.yml's 37-entry hand-kept pull_request path list with the directory form flow-evidence.yml uses: six loaded files are not triggers and #243/#388/#427 skipped the lane
+- **Issue #443** (closed): Share resolve_icarus13() between flow/sdf-resim.sh and sim/sdf_port_interconnect/run.sh: one contract, two hand-copied bodies already diverged, one tested
+- **Issue #439** (closed): Remove the four ALLOWED_INPUT_DRIFT entries keyed on superseded records: the audit never reads them
+- **Issue #428** (closed): Remove the redundant host Icarus prerequisite from the blinky quick start and FABulous CI
 - **PR #445**: ci(gate-sim): trigger on directory roots instead of a hand-kept path list
 - **PR #444**: refactor(flow): share resolve_icarus13() via tool_versions.sh
 - **PR #440**: refactor(audit): drop drift allowances for superseded records
