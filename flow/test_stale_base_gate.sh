@@ -71,12 +71,91 @@ git -C "$REPO_ROOT" archive HEAD | tar -x -C "$T/pristine"
 # test_verify_pins.sh: a pre-commit run must exercise the current checker);
 # the workflow file is likewise read from the working tree in leg 0.
 cp "$REPO_ROOT/signoff/verify-pins.sh" "$T/pristine/signoff/verify-pins.sh"
-cp -a "$T/pristine" "$T/repo"
 
 rc_all=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; rc_all=1; }
 run_pins() { (cd "$T/repo" && ./signoff/verify-pins.sh) >"$T/out" 2>&1; }
+
+# ---- shared setup for the guard-replay legs (2 and 3): the extraction, the
+#      /tmp isolation and the scratch-repo wiring are the same work in both,
+#      so a change to the guard step's shape in signoff.yml is one edit here
+#      rather than one per leg ----
+# Extract the run block: from the guard step's `run: |` to the first line
+# dedented below the block-scalar content indentation, with that indentation
+# stripped -- i.e. exactly the script the CI runner would execute.
+extract_guard_run() {
+    awk '
+      BEGIN { in_step = 0; in_run = 0; ci = -1 }
+      !in_step && /^      - name: .?Base-freshness guard/ { in_step = 1; next }
+      in_step && !in_run && /^        run: \|/ { in_run = 1; next }
+      in_run {
+          if ($0 ~ /^[[:space:]]*$/) { print ""; next }
+          n = match($0, /[^ ]/) - 1
+          if (ci == -1) ci = n
+          if (n < ci) exit
+          print substr($0, ci + 1)
+      }
+    ' "$REPO_ROOT/$WORKFLOW"
+}
+# prepare_guard_replay <leg> <run file> <scratch dir>: extract the block into
+# <run file> and check it really is the guard script, then isolate the
+# replay's /tmp writes (the guard block hard-codes job-scoped /tmp/ paths;
+# see the leg-2 header): rewrite them under <scratch dir>, and assert the
+# rewrite actually matched so the isolation cannot silently lapse. Emits the
+# leg's own bad line and returns nonzero when the leg cannot proceed (nothing
+# extracted, or not the guard script); the /tmp findings only flag failure
+# and leave the leg running. Leaves tmp_hits (the /tmp reference count) for
+# the caller's final ok conjunction.
+prepare_guard_replay() {
+    local leg="$1" run_file="$2" scratch="$3"
+    extract_guard_run > "$run_file"
+    if [[ ! -s "$run_file" ]]; then
+        bad "$leg: could not extract the guard run block from $WORKFLOW"
+        return 1
+    fi
+    if ! grep -q "^set -euo pipefail$" "$run_file" \
+        || ! grep -q "^if ! git merge FETCH_HEAD --no-edit" "$run_file"; then
+        bad "$leg: extracted run block is not the guard script (missing set/merge lines)"
+        return 1
+    fi
+    mkdir -p "$scratch"
+    tmp_hits="$(grep -c "/tmp" "$run_file")"
+    if [[ "$tmp_hits" -eq 0 ]]; then
+        bad "$leg: extracted guard block has no /tmp paths -- the isolation rewrite matched nothing (workflow guard changed shape?)"
+    fi
+    sed -i "s#/tmp/#$scratch/#g" "$run_file"
+    local leftover
+    leftover="$(sed "s#$scratch/#<I>#g" "$run_file" | grep -E "/tmp([^/]|$)" || true)"
+    if [[ -n "$leftover" ]]; then
+        bad "$leg: replay isolation incomplete -- /tmp references remain outside $scratch after the rewrite"
+        echo "$leftover" | head -5
+    fi
+    return 0
+}
+# init_scratch_repo <name>: a fresh copy of the committed tree at $T/<name>
+# with the working-tree verify-pins.sh, made its own git repo on a single
+# base commit.
+init_scratch_repo() {
+    local name="$1"
+    cp -a "$T/pristine" "$T/$name"
+    cp "$REPO_ROOT/signoff/verify-pins.sh" "$T/$name/signoff/verify-pins.sh"
+    git -C "$T/$name" init -q -b main
+    git -C "$T/$name" config user.email "stale-base-gate@test.invalid"
+    git -C "$T/$name" config user.name "stale-base-gate"
+    git -C "$T/$name" add -A
+    git -C "$T/$name" commit -qm "base: archive of the committed tree"
+}
+# add_origin_and_fetch <name> <bare> <branch>: publish $T/<name> to a bare
+# clone at $T/<bare>, wire it up as `origin`, check out <branch> and fetch
+# origin main -- the state the guard block's own FETCH_HEAD merge expects.
+add_origin_and_fetch() {
+    local name="$1" bare="$2" branch="$3"
+    git clone --bare -q "$T/$name" "$T/$bare"
+    git -C "$T/$name" remote add origin "$T/$bare"
+    git -C "$T/$name" checkout -q "$branch"
+    git -C "$T/$name" fetch -q origin main
+}
 
 # ---- leg 0: the workflow still wires the base-freshness guard (this leg
 #      fails if the #304 guard step is removed from signoff.yml, or if the
@@ -110,11 +189,7 @@ fi
 
 # ---- leg 1: the #297/#298 semantic-conflict shape, verified against
 #      verify-pins.sh as the oracle ----
-git -C "$T/repo" init -q -b main
-git -C "$T/repo" config user.email "stale-base-gate@test.invalid"
-git -C "$T/repo" config user.name "stale-base-gate"
-git -C "$T/repo" add -A
-git -C "$T/repo" commit -qm "base: archive of the committed tree"
+init_scratch_repo repo
 
 # Setup commit: rewind item 9 to its pre-#298 state -- test_pdk_gate.sh not
 # yet an attestation member -- so the legs below can replay exactly what the
@@ -249,55 +324,14 @@ fi
 # a later step in the SAME job reads /tmp/pins-pr-branch.rc, and the replay
 # (whose scratch-repo pin check fails) must not clobber it.
 GUARD_RUN="$T/guard-run.sh"
-# Extract the run block: from the guard step's `run: |` to the first line
-# dedented below the block-scalar content indentation, with that indentation
-# stripped -- i.e. exactly the script the CI runner would execute.
-awk '
-  BEGIN { in_step = 0; in_run = 0; ci = -1 }
-  !in_step && /^      - name: .?Base-freshness guard/ { in_step = 1; next }
-  in_step && !in_run && /^        run: \|/ { in_run = 1; next }
-  in_run {
-      if ($0 ~ /^[[:space:]]*$/) { print ""; next }
-      n = match($0, /[^ ]/) - 1
-      if (ci == -1) ci = n
-      if (n < ci) exit
-      print substr($0, ci + 1)
-  }
-' "$REPO_ROOT/$WORKFLOW" > "$GUARD_RUN"
-if [[ ! -s "$GUARD_RUN" ]]; then
-    bad "leg2: could not extract the guard run block from $WORKFLOW"
-elif ! grep -q "^set -euo pipefail$" "$GUARD_RUN" \
-    || ! grep -q "^if ! git merge FETCH_HEAD --no-edit" "$GUARD_RUN"; then
-    bad "leg2: extracted run block is not the guard script (missing set/merge lines)"
-else
-    # Isolate the replay's /tmp writes (the guard block hard-codes job-scoped
-    # /tmp/ paths; see the leg-2 header): rewrite them under a per-run
-    # scratch dir, and assert the rewrite actually matched so the isolation
-    # cannot silently lapse.
-    GUARD_TMP="$T/guardtmp"
-    mkdir -p "$GUARD_TMP"
-    tmp_hits="$(grep -c "/tmp" "$GUARD_RUN")"
-    if [[ "$tmp_hits" -eq 0 ]]; then
-        bad "leg2: extracted guard block has no /tmp paths -- the isolation rewrite matched nothing (workflow guard changed shape?)"
-    fi
-    sed -i "s#/tmp/#$GUARD_TMP/#g" "$GUARD_RUN"
-    leftover="$(sed "s#$GUARD_TMP/#<I>#g" "$GUARD_RUN" | grep -E "/tmp([^/]|$)" || true)"
-    if [[ -n "$leftover" ]]; then
-        bad "leg2: replay isolation incomplete -- /tmp references remain outside $GUARD_TMP after the rewrite"
-        echo "$leftover" | head -5
-    fi
+GUARD_TMP="$T/guardtmp"
+if prepare_guard_replay leg2 "$GUARD_RUN" "$GUARD_TMP"; then
     # Teeth for the isolation: the job-scoped rc file the "Verify every
     # manifest pin" step reads later in the same CI job must be
     # byte-identical across the replay.
     PIN_RC=/tmp/pins-pr-branch.rc
     pin_rc_before=$([[ -f "$PIN_RC" ]] && cat "$PIN_RC" || echo ABSENT)
-    cp -a "$T/pristine" "$T/repo2"
-    cp "$REPO_ROOT/signoff/verify-pins.sh" "$T/repo2/signoff/verify-pins.sh"
-    git -C "$T/repo2" init -q -b main
-    git -C "$T/repo2" config user.email "stale-base-gate@test.invalid"
-    git -C "$T/repo2" config user.name "stale-base-gate"
-    git -C "$T/repo2" add -A
-    git -C "$T/repo2" commit -qm "base: archive of the committed tree"
+    init_scratch_repo repo2
 
     # branch side: a valid-but-different edit to the inventory, plus an edit
     # to a workflow file item 10 pins
@@ -328,10 +362,7 @@ PY
     git -C "$T/repo2" add -A
     git -C "$T/repo2" commit -qm "main: conflicting edits to the same files"
 
-    git clone --bare -q "$T/repo2" "$T/origin.git"
-    git -C "$T/repo2" remote add origin "$T/origin.git"
-    git -C "$T/repo2" checkout -q pr-conflicts-inventory
-    git -C "$T/repo2" fetch -q origin main
+    add_origin_and_fetch repo2 origin.git pr-conflicts-inventory
     # sanity: the conflict really is textual and really lands in the inventory
     git -C "$T/repo2" merge FETCH_HEAD --no-edit >"$T/leg2merge" 2>&1
     git -C "$T/repo2" diff --name-only --diff-filter=U > "$T/leg2conflicted"
@@ -387,8 +418,8 @@ fi
 # reproducing the #307 loss-of-diagnosis shape from a different trigger.
 # The workflow pins the block non-fatal (`|| true` on the invocation
 # line); this leg proves the shape by replaying the extracted guard block
-# (fresh extraction, same awk as leg 2, same /tmp isolation) in a scratch
-# repo whose run-time merge conflicts, with python3 stubbed on PATH to
+# (prepared by the same helpers as leg 2) in a scratch repo whose
+# run-time merge conflicts, with python3 stubbed on PATH to
 # intercept ONLY the diagnosis invocation: argv[1] == "-" (a program on
 # stdin) AND the conflicted-paths file in the remaining args -- only the
 # diagnosis call passes signoff-conflicted.txt, so verify-pins.sh's own
@@ -402,46 +433,12 @@ fi
 # is no longer intercepted either, so the marker never appears and this
 # leg fails.
 GUARD_RUN3="$T/guard-run3.sh"
-awk '
-  BEGIN { in_step = 0; in_run = 0; ci = -1 }
-  !in_step && /^      - name: .?Base-freshness guard/ { in_step = 1; next }
-  in_step && !in_run && /^        run: \|/ { in_run = 1; next }
-  in_run {
-      if ($0 ~ /^[[:space:]]*$/) { print ""; next }
-      n = match($0, /[^ ]/) - 1
-      if (ci == -1) ci = n
-      if (n < ci) exit
-      print substr($0, ci + 1)
-  }
-' "$REPO_ROOT/$WORKFLOW" > "$GUARD_RUN3"
-if [[ ! -s "$GUARD_RUN3" ]]; then
-    bad "leg3: could not extract the guard run block from $WORKFLOW"
-elif ! grep -q "^set -euo pipefail$" "$GUARD_RUN3" \
-    || ! grep -q "^if ! git merge FETCH_HEAD --no-edit" "$GUARD_RUN3"; then
-    bad "leg3: extracted run block is not the guard script (missing set/merge lines)"
-else
-    GUARD_TMP3="$T/guardtmp3"
-    mkdir -p "$GUARD_TMP3"
-    if [[ "$(grep -c "/tmp" "$GUARD_RUN3")" -eq 0 ]]; then
-        bad "leg3: extracted guard block has no /tmp paths -- the isolation rewrite matched nothing (workflow guard changed shape?)"
-    fi
-    sed -i "s#/tmp/#$GUARD_TMP3/#g" "$GUARD_RUN3"
-    leftover3="$(sed "s#$GUARD_TMP3/#<I>#g" "$GUARD_RUN3" | grep -E "/tmp([^/]|$)" || true)"
-    if [[ -n "$leftover3" ]]; then
-        bad "leg3: replay isolation incomplete -- /tmp references remain outside $GUARD_TMP3 after the rewrite"
-        echo "$leftover3" | head -5
-    fi
-
+GUARD_TMP3="$T/guardtmp3"
+if prepare_guard_replay leg3 "$GUARD_RUN3" "$GUARD_TMP3"; then
     # Scratch repo whose run-time merge conflicts (same minimal shape as
     # leg 2's; the specific conflicted file is irrelevant here since the
     # diagnosis python is stubbed, but gate-sim.yml keeps it identical).
-    cp -a "$T/pristine" "$T/repo3"
-    cp "$REPO_ROOT/signoff/verify-pins.sh" "$T/repo3/signoff/verify-pins.sh"
-    git -C "$T/repo3" init -q -b main
-    git -C "$T/repo3" config user.email "stale-base-gate@test.invalid"
-    git -C "$T/repo3" config user.name "stale-base-gate"
-    git -C "$T/repo3" add -A
-    git -C "$T/repo3" commit -qm "base: archive of the committed tree"
+    init_scratch_repo repo3
     git -C "$T/repo3" checkout -qb pr-leg3-python-crash
     printf '\n# leg3 branch-side edit\n' >> "$T/repo3/.github/workflows/gate-sim.yml"
     git -C "$T/repo3" add -A
@@ -450,10 +447,7 @@ else
     printf '\n# leg3 main-side edit\n' >> "$T/repo3/.github/workflows/gate-sim.yml"
     git -C "$T/repo3" add -A
     git -C "$T/repo3" commit -qm "main: leg3 conflicting edit to gate-sim.yml"
-    git clone --bare -q "$T/repo3" "$T/origin3.git"
-    git -C "$T/repo3" remote add origin "$T/origin3.git"
-    git -C "$T/repo3" checkout -q pr-leg3-python-crash
-    git -C "$T/repo3" fetch -q origin main
+    add_origin_and_fetch repo3 origin3.git pr-leg3-python-crash
 
     # The stub: dies only on the diagnosis invocation. The discriminator is
     # the conflicted-paths argv file: the diagnosis call passes
