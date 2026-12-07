@@ -36,41 +36,14 @@ module tb_route_diag;
     `include "tile_dut.vh"
 
     // bitstream loader shared with the other generated-tile diagnostic benches
-    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include
+    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include,
+    // and WIRING_OUT says this suite's manifest carries OUT rows only (an IN row
+    // is rejected, as by the bench's former private reader)
     `define TB_NAME "tb_route_diag"
+    `define WIRING_OUT
     `include "bitstream_load.vh"
 
     localparam NENV = 6;
-
-    integer out_track [0:3];
-
-    task read_wiring;
-        reg [8*8-1:0] kw, nm;
-        integer d, k, r, ok_all, end_seen, i, b;
-        begin
-            for (i = 0; i < 4; i = i + 1) out_track[i] = -1;
-            ok_all = 1; end_seen = 0; grid_cols = 0; grid_rows = 0; lx = -1; ly = -1;
-            fd = $fopen(f_wire, "r");
-            if (fd == 0) begin $display("FAIL: tb_route_diag: cannot open wiring"); $finish; end
-            r = $fscanf(fd, "%s", kw);
-            while (r == 1 && !end_seen) begin
-                if (kw == "GRID") r = $fscanf(fd, "%d %d", grid_cols, grid_rows);
-                else if (kw == "TILE") r = $fscanf(fd, "%d %d", lx, ly);
-                else if (kw == "OUT") begin
-                    r = $fscanf(fd, "%s %d %d", nm, d, k);
-                    b = (nm == "A") ? 0 : (nm == "B") ? 1 : (nm == "C") ? 2 : (nm == "D") ? 3 : -1;
-                    if (b < 0 || out_track[b] != -1) ok_all = 0; else out_track[b] = 4*d + k;
-                end else if (kw == "END") end_seen = 1;
-                else ok_all = 0;
-                if (!end_seen) r = $fscanf(fd, "%s", kw);
-            end
-            $fclose(fd);
-            for (i = 0; i < 4; i = i + 1) if (out_track[i] < 0) ok_all = 0;
-            if (!ok_all || !end_seen || grid_cols < 1 || grid_rows < 3) begin
-                $display("FAIL: tb_route_diag: bad wiring manifest"); $finish;
-            end
-        end
-    endtask
 
     // ------------------------------------------------------------ the checks
     integer checks = 0, fails = 0, case_fails = 0, ncase = 0, adv_checks = 0, dup_ids = 0;
