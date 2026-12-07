@@ -17,7 +17,7 @@
         "role": "hygiene",
         "path": ".github/workflows/fabulous-nextpnr.yml",
         "passed": true,
-        "content_hash": "sha256:8f765c5d9a6a6b7b370d340664a2d54bc9829d46319827127c033ee6afdc830f"
+        "content_hash": "sha256:0a769cffa40091118fee159ac3b2af2bcd7f6c23003a571d34a5ee721fb8176f"
       },
       {
         "check": "present",
@@ -59,7 +59,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:316f03c204cba4bdc5166ad898a2accf193533cbd9783e703e5f538280947090"
+        "content_hash": "sha256:38df3958d17fe1a810150c791be2dbedea4972fee4d9d01866c7a81e5b6fc634"
       },
       {
         "check": "present",
