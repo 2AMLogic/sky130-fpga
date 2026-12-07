@@ -2,7 +2,10 @@
 # flow/tool_versions.sh
 #
 # Shared toolchain-version banner, sourced by flow/layout.sh and
-# flow/sta-sweep.sh's check mode.
+# flow/sta-sweep.sh's check mode. Also home to resolve_icarus13(), the
+# Icarus Verilog 13.0+ resolver flow/sdf-resim.sh and
+# sim/sdf_port_interconnect/run.sh share (issue #443). Sourcing this file
+# defines variables and functions only; it runs no tool.
 #
 # Why this exists (issue #23): klayout-tools (`klt`) and OpenROAD make no
 # output-format stability promise across releases. `klt place-and-route`
@@ -226,6 +229,54 @@ print_tool_version_banner() {
     fi
 
     print_pdk_version_banner "${1:-sky130A}"
+}
+
+# Resolves an Icarus Verilog 13.0+ build for the SDF-annotated gate-level
+# legs. One function for both callers, flow/sdf-resim.sh and
+# sim/sdf_port_interconnect/run.sh, which each kept a hand copy until issue
+# #443 and had already drifted apart. It lives here because both already
+# source this file and this file is a path trigger of every workflow that
+# runs them, so sharing it needed no workflow edit.
+#
+# Candidates, in order: $ICARUS13_BIN_DIR, /opt/iverilog-13/bin, then $PATH.
+# Only 13+ is accepted: `-ginterconnect`, the documented Icarus minimum of
+# `options.sdf`, is rejected outright by a 12.x `iverilog`, and accepting one
+# would turn an annotated run into a silent zero-delay run.
+#
+# Found vs. not-found is carried entirely by the exit status, never by the
+# printed string (issue #43): on success it prints the matching candidate
+# verbatim -- a directory path, or the empty string when the match came from
+# $PATH and needs no prefix -- and returns 0; on failure it prints nothing and
+# returns non-zero. Callers must therefore branch on the exit status, not on
+# string emptiness. No sentinel value is used, so no legal directory name can
+# ever be confused with the $PATH case.
+#
+# Usage: ICARUS13_DIR="$(resolve_icarus13)"   (branch on the exit status)
+resolve_icarus13() {
+    local candidate
+    local -a candidates=()
+    # Only consider $ICARUS13_BIN_DIR when it's actually set/non-empty --
+    # otherwise it collides with the explicit "" ($PATH) candidate below and
+    # silently reorders precedence, checking $PATH before /opt/iverilog-13/bin.
+    if [[ -n "${ICARUS13_BIN_DIR:-}" ]]; then
+        candidates+=("$ICARUS13_BIN_DIR")
+    fi
+    candidates+=("/opt/iverilog-13/bin" "")
+    for candidate in "${candidates[@]}"; do
+        local iv="${candidate:+$candidate/}iverilog"
+        if command -v "$iv" >/dev/null 2>&1; then
+            local ver
+            # `sed -n '1p'` rather than `head -1`: `head` closes the pipe
+            # early, and a SIGPIPE'd `iverilog` under `set -o pipefail`
+            # aborts the run.
+            ver="$("$iv" -V 2>&1 | sed -n '1p' | grep -oE '[0-9]+' | sed -n '1p' || true)"
+            if [[ -n "$ver" && "$ver" -ge 13 ]]; then
+                echo "$candidate"
+                return 0
+            fi
+        fi
+    done
+    return 1
 }
 
 # FABulous generator release this repo's tile description targets (spec gap

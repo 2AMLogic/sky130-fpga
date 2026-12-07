@@ -32,7 +32,7 @@
 #   * the same shim generator           flow/sdf_annotate_shim.py
 #   * an ABSOLUTE SDF path, which that shim enforces (a relative path is one
 #     `SDF WARNING` away from a silent zero-delay run)
-#   * the same Icarus 13.0+ resolution  resolve_icarus13(), below
+#   * the same Icarus 13.0+ resolution  resolve_icarus13() (flow/tool_versions.sh)
 #
 # It differs from flow/sdf-resim.sh in one deliberate way: the sky130A cell
 # models are resolved to flow/tool_versions.sh's RECORDED_PDK_VERSION
@@ -132,35 +132,20 @@ fail() {
 # Toolchain resolution.
 # -------------------------------------------------------------------- #
 
-# The same contract as flow/sdf-resim.sh:resolve_icarus13(): honour
-# $ICARUS13_BIN_DIR, then /opt/iverilog-13/bin, then $PATH, and carry
-# found/not-found entirely in the exit status (issue #43) -- an empty printed
-# string is the legitimate "found on $PATH, no prefix needed" answer. A 12.x
-# `iverilog` must NOT be accepted: it rejects `-ginterconnect` outright, and
-# accepting it would turn this into a silent zero-delay run that measures
-# nothing. `sed -n 1p` rather than `head -1` because `head` closes the pipe
-# early, and a SIGPIPE'd `iverilog` under `set -o pipefail` aborts the run.
-resolve_icarus13() {
-    local candidate
-    local -a candidates=()
-    if [[ -n "${ICARUS13_BIN_DIR:-}" ]]; then
-        candidates+=("$ICARUS13_BIN_DIR")
-    fi
-    candidates+=("/opt/iverilog-13/bin" "")
-    for candidate in "${candidates[@]}"; do
-        local iv="${candidate:+$candidate/}iverilog"
-        if command -v "$iv" >/dev/null 2>&1; then
-            local ver
-            ver="$("$iv" -V 2>&1 | sed -n '1p' | grep -oE '[0-9]+' | sed -n '1p' || true)"
-            if [[ -n "$ver" && "$ver" -ge 13 ]]; then
-                echo "$candidate"
-                return 0
-            fi
-        fi
-    done
-    return 1
-}
+# flow/tool_versions.sh defines variables and functions only and runs no tool:
+# sourcing it here, ahead of both halves of this section, yields
+# resolve_icarus13() -- the one Icarus 13.0+ resolver, shared with
+# flow/sdf-resim.sh since issue #443 -- and RECORDED_PDK_VERSION, the single
+# pinned PDK source flow/audit_evidence.py checks every record's
+# `provenance.pdk.version` against.
+# shellcheck source=../../flow/tool_versions.sh
+source "$REPO_ROOT/flow/tool_versions.sh"
 
+# Branch on resolve_icarus13()'s exit status: found/not-found is carried
+# entirely there (issue #43), and an empty printed string is the legitimate
+# "found on $PATH, no prefix needed" answer. A 12.x `iverilog` is never
+# accepted: it rejects `-ginterconnect` outright, and accepting it would turn
+# this into a silent zero-delay run that measures nothing.
 if ! ICARUS13_DIR="$(resolve_icarus13)"; then
     echo "error: no Icarus Verilog 13.0+ build found (checked \$ICARUS13_BIN_DIR, /opt/iverilog-13/bin, \$PATH)" >&2
     echo "       this reproducer needs -ginterconnect, which 12.x does not have; a 12.x run would be" >&2
@@ -174,11 +159,6 @@ IVERILOG="${ICARUS13_DIR:+$ICARUS13_DIR/}iverilog"
 VVP="${ICARUS13_DIR:+$ICARUS13_DIR/}vvp"
 IVERILOG_VERSION="$("$IVERILOG" -V 2>&1 | sed -n '1p')"
 
-# RECORDED_PDK_VERSION -- the single pinned PDK source flow/audit_evidence.py
-# checks every record's `provenance.pdk.version` against. Sourcing this file
-# defines variables and functions only; it runs no tool.
-# shellcheck source=../../flow/tool_versions.sh
-source "$REPO_ROOT/flow/tool_versions.sh"
 PDK_SHA="${RECORDED_PDK_VERSION##* }"
 
 CELL_VERILOG_DIR=""
