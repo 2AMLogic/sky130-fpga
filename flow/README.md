@@ -16,7 +16,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 
 | Script | Produces / checks | CI |
 | --- | --- | --- |
-| `tool_versions.sh` | single source of tool pins (sourced by the others) | all flow workflows |
+| `tool_versions.sh` | single source of tool pins (sourced by the others), and `resolve_icarus13`: the Icarus Verilog 13.0+ resolver (`$ICARUS13_BIN_DIR`, `/opt/iverilog-13/bin`, then `$PATH`; found/not-found by exit status only) shared by `sdf-resim.sh` and `sim/sdf_port_interconnect/run.sh` (issue #443) | all flow workflows |
 | `install_oss_cad_suite.sh` | `install_oss_cad_suite` checks the archive SHA-256 and tool versions for `nextpnr.sh`, `blinky.sh`, `fabric_bitstream.sh` and CI. `install_fabulous_venv` sets up the pinned FABulous CLI for `fabulous.sh` and `fabric_bitstream.sh`. `nextpnr.sh` and `blinky.sh` share `run_fabulous_model` and `synth_fabulous_reg` for model generation and implicit-clock synthesis. `bitstream.sh` and `blinky.sh` share `snapshot_fabulous_model` and `assemble_and_compare_bitgen` to freeze the model and compare the assembler's bytes with FABulous. `run_bitstream_prereq` runs `bitstream.sh` up to three times for `corpus.sh` and `pin_experiment.sh`. Covered by `test_install_oss_cad_suite.sh`. | `fabulous-nextpnr.yml` (tools), `flow-evidence.yml` (test) |
 | `pdk_root.sh` | `$PDK_ROOT`/`$PDK` resolution and `sky130_fd_sc_hd` cell-model resolution (`resolve_sky130_cell_models`: klt `libs_ref`, `$PDK_ROOT`, `~/.volare`, both model files required), sourced by `drc.sh`, `layout.sh`, `lvs.sh`, `sta-sweep.sh`, `gate-sim-bitstream.sh`, `gate-sim-routed.sh`, `test_gate_route_diag.sh`, `tile-functional-verification.sh` (issues #45, #375; regression: `test_pdk_root.sh`) | `flow-evidence.yml` (test) |
 | `report_check.sh` | `--update`/check argument parse (`parse_update_mode`), shared `--target <dir>` validation (`target_dir_arg`, `parse_target_update_mode`, `resolve_target_mode` — an empty operand is a directory error, never an omitted flag, issue #370), the `--target`/`--update` GDS-report lifecycle `drc.sh` and `erc.sh` share (`select_target_layout` read-only refusal and `LAYOUT_DIR` switch, `init_report_paths` paths plus `build/target/` scratch isolation and missing-GDS check, `finish_report` write/read-only-exit/missing-committed-report dispatch; issue #424), `require_klt` PATH guard and `sha256_of` provenance hash, sourced by `drc.sh`, `synth.sh`, `layout.sh`, `erc.sh`, `lvs.sh`, `routed_checks.sh`, `sta-sweep.sh` (issue #265; regression: `test_report_check.sh`) | - |
@@ -1158,12 +1158,14 @@ Requires `klt`, `openroad`, a native `yosys` build, a resolvable sky130A PDK,
 **and Icarus Verilog 13.0+** for the gate-level legs (`options.sdf`'s own
 documented minimum, for `-ginterconnect`) — a separate, newer requirement
 than `sim/run.sh`'s plain RTL-level regression. See `resolve_icarus13()` in
-the script for how a non-default install location (`$ICARUS13_BIN_DIR`) is
-resolved. `sim/tb_lut4_slice.v` is not attempted: `lut4_slice` has no
-independently placed-and-routed layout of its own (only as a sub-instance
-flattened inside the routed `logic_tile`), so a literal gate-level re-run of
-that testbench would need a new physical-design artifact — out of scope
-here; see `spec/framework-gaps.md` G4 and `sim/README.md`.
+`flow/tool_versions.sh` (the one resolver `sim/sdf_port_interconnect/run.sh`
+shares, issue #443) for how a non-default install location
+(`$ICARUS13_BIN_DIR`) is resolved. `sim/tb_lut4_slice.v` is not attempted:
+`lut4_slice` has no independently placed-and-routed layout of its own (only
+as a sub-instance flattened inside the routed `logic_tile`), so a literal
+gate-level re-run of that testbench would need a new physical-design
+artifact — out of scope here; see `spec/framework-gaps.md` G4 and
+`sim/README.md`.
 
 Full method, provenance and result:
 `measurements/timing-characterization/records/20260915-133517-234b13b.md`.
