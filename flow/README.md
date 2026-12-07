@@ -36,8 +36,8 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `corpus.sh`, `corpus_run.py` | `design/fabulous/corpus/results.txt` (routability corpus, opt-in) | - |
 | `blinky.sh` | one-command blinky demo: RTL -> bitstream -> simulated blink (issue #324); measured wall clock in `README.md`'s quick start | `fabulous-nextpnr.yml` |
 | `check_regbel_fixtures.py` | registered-BEL fixture metadata check (`design/fabulous/corpus/corpus.json`) | `gate-sim.yml`, `fabulous-nextpnr.yml` |
-| `pin_experiment.sh`, `pin_experiment.py` | `design/fabulous/corpus/pin_experiment_results.txt` (opt-in pin-index experiment, issue #137) | `pin_experiment.py` path-triggers `fabulous-nextpnr.yml`; the `.sh` driver is not run |
-| `pin_fixtures.py` | index/provenance check of `sim/bitstream/pin_experiment/` fixtures | `fabulous-nextpnr.yml` |
+| `pin_experiment.sh`, `pin_experiment.py` | `design/fabulous/corpus/pin_experiment_results.txt` (opt-in pin-index experiment, issue #137) | `pin_experiment.py` path-triggers `fabulous-nextpnr.yml`; the `.sh` driver is not run. `pin_experiment.py` is also loaded by `pin_fixtures.py verify`, so `gate-sim.yml` runs it in the pin-fixture replays (issue #442) |
+| `pin_fixtures.py` | index/provenance check of `sim/bitstream/pin_experiment/` fixtures | `fabulous-nextpnr.yml`, `gate-sim.yml` (`sim/pin_fixture_replay.sh` and `sim/pin_fixture_negative.sh` run its `verify` / `corrupt` modes from `gate-sim-bitstream.sh`) |
 | `lut_basis.py` | 73-stream LUT-address basis for `sim/tb_lut_basis.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag.py`, `ctrl_route.py`, `output_route.py` | route diagnostic suites for `sim/tb_route_diag.v`, `sim/tb_ctrl_route.v`, `sim/tb_output_route.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag_negative.py` | legal-other-source negative controls N7/N8/N9 for those suites | `gate-sim.yml` |
@@ -45,7 +45,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `gate-sim-bitstream.sh` | `sim/logic_tile_bitstream_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |
 | `gate_route_diag.sh` | sourced by `gate-sim-bitstream.sh` (`flow/route_diag_helpers.sh` must be sourced first; refuses otherwise); route diagnostic replay (feeds the same ledger) | `gate-sim.yml` |
 | `gate-sim-routed.sh` | `sim/logic_tile_routed_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |
-| `sdf-resim.sh`, `sdf_annotate_shim.py`, `sdf_canonicalize.py` | SDF-annotated gate-level re-simulation | - |
+| `sdf-resim.sh`, `sdf_annotate_shim.py`, `sdf_canonicalize.py` | SDF-annotated gate-level re-simulation | `sdf_annotate_shim.py`: `gate-sim.yml` (`sim/sdf_port_interconnect/run.sh` generates its annotation shim with it); the others: - |
 | `sdf_sanitize_names.py`, `test_sdf_sanitize_names.py` | retired evidence harness: paired netlist + SDF escaped-identifier rename tried under issue #213 for klayout-tools#2897, never wired into `sdf-resim.sh` and superseded by the escaped-divider rename `klt` itself performs since v0.8.0 ([klayout-tools#3293](https://github.com/2AMLogic/klayout-tools/pull/3293)). Kept checked in only as the harness of the append-only record [`20261017-sdf-sanitize-d811bcd`](../measurements/timing-characterization/records/20261017-sdf-sanitize-d811bcd.md), which pins its SHA-256; see the #213 note under `sdf-resim.sh` below | `flow-evidence.yml` (unit test) |
 | `synth.sh` | generic-cell netlist | - |
 | `layout.sh`, `synth_request.py`, `par_request.py`, `par_report_trim.py`, `gds_canonicalize.py` | `layout/logic_tile.gds`, `.def`, `.par.json` | - |
@@ -64,8 +64,8 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | <a name="tile-functional-verification"></a>`tile-functional-verification.sh`, `tile_sdf_probe_gate.py` | Runs the four `sim/tb_logic_tile.v` checks from `sim/cocotb/test_logic_tile.py` on `layout/logic_tile.asbuilt.v` with `klt functional-verification` 0.9.1, first at zero delay and then with SDF annotation. Checks `$PDK_ROOT` then `klt pdk find` for `sky130_fd_sc_hd` models whose two file hashes match `flow/tool_versions.sh`. Keeps bare names for the result and log artifacts, drops their digests and scope, zeroes each test’s `real_time_s` and makes the SDF path repo-relative. Check mode diffs the results against `logic_tile.fv-zero-delay.json` and `logic_tile.fv-sdf.json` in `measurements/timing-characterization/`. `--update` rewrites both. Issue #360 cites the annotated envelope for T1 item 7, with BEL-level coverage only. See the [issue #359 record](../measurements/timing-characterization/records/20261121-183351-787c7ca.md) and the [cocotb tile regression](../sim/README.md#cocotb-tile-regression-zero-delay-vs-sdf-annotated-issue-359). Because those four checks pass identically on both legs, the driver then runs the SDF settle-time probe `sim/cocotb/test_logic_tile_sdf_probe.py` on the same two requests and commits `logic_tile.sdf-probe-zero-delay.json` / `logic_tile.sdf-probe-sdf.json` beside the pair; `tile_sdf_probe_gate.py` refuses a missing or malformed reading and requires the annotated leg to settle at least 0.1 ns later on both probed paths (issue #382; regression: `test_tile_sdf_probe_gate.py`). | `flow-evidence.yml` (the gate’s unit test only; the cocotb runs are not run in CI) |
 | `fabric_bitstream.sh` | multi-tile 2x2 fabric bitstream replay: `sim/bitstream/fabric_2x2/` goldens, `sim/fabric_bitstream_results.txt` (EXPERIMENTAL, issue #355; see `sim/README.md`); run by `bitstream.sh` | `fabulous-nextpnr.yml` |
 | `functional-verification.sh` | `signoff/item-5-functional-verification.json`: `klt functional-verification` of `sim/cocotb/test_bitstream_fabric.py` over the committed `sim/bitstream/*.bin` (issue #228) | - |
-| `_modload.py` | shared `load_module(name, path)` helper for the `flow/` scripts and their unit tests (imported by e.g. `_stream_gen.py`, `pin_experiment.py`) | with its callers |
-| `_stream_gen.py` | shared scaffolding of the frame-stream generators `ctrl_route.py`, `output_route.py`, `route_diag.py`, `lut_basis.py` and `route_diag_negative.py` | `gate-sim.yml`, `fabulous-nextpnr.yml` (with its callers) |
+| `_modload.py` | shared `load_module(name, path)` helper for the `flow/` scripts and their unit tests (imported by e.g. `_stream_gen.py`, `pin_experiment.py`) | `gate-sim.yml` (every file under `flow/` and `sim/` triggers it, issue #442); `fabulous-nextpnr.yml` with its callers |
+| `_stream_gen.py` | shared scaffolding of the frame-stream generators `ctrl_route.py`, `output_route.py`, `route_diag.py`, `lut_basis.py` and `route_diag_negative.py` | `gate-sim.yml` (every file under `flow/` and `sim/` triggers it, issue #442); `fabulous-nextpnr.yml` with its callers |
 
 ## Toolchain versions
 
@@ -286,7 +286,11 @@ toolchain, so it is exactly reproducible on a stock runner and fails on a
 drifted claim or pinned script hash (the #53 failure mode). Other workflows:
 `signoff.yml` (manifest re-grade), `rtl-sim.yml` (Icarus testbenches),
 `gate-sim.yml` (issues #130, #189: zero-delay gate-level re-sims on pull
-requests; runs `flow/gate-sim-bitstream.sh --negative`,
+requests touching anything under `flow/`, `sim/`, `design/rtl/`,
+`layout/experimental/` or `measurements/timing-characterization/`, or
+`design/fabulous/tb_configmem_equiv.v` -- the directory form, so every helper
+these scripts load from `flow/` or `sim/` triggers the lane without an entry
+of its own (issue #442); runs `flow/gate-sim-bitstream.sh --negative`,
 `flow/gate-sim-routed.sh`, `flow/test_gate_sim_verdict.sh`,
 `flow/test_sim_budget.sh`, `flow/test_route_diag_negative.py` and
 `flow/test_gate_route_diag.sh`; EXPERIMENTAL, functional only, see below),
