@@ -51,9 +51,10 @@ the bench's `PASS: tb_logic_tile_bitstream[blinky]` line, with every flip of a
 used bitstream bit required to change the simulated output — a green run means
 the bitstream is what blinks.
 
-Prerequisites: `bash`, `python3`, `uv` (for the FABulous venv), Icarus
-Verilog (`iverilog` + `vvp`), and `curl`/`tar`/`sha256sum` for the first run
-(~750 MB tool download). Measured wall clock on a shared 8-vCPU Linux host,
+The demo needs `bash`, `python3`, `uv` (for the FABulous venv), `timeout`,
+and `curl`/`tar`/`sha256sum` for the first run (~750 MB tool download).
+The pinned OSS CAD Suite provides Icarus Verilog (`iverilog` and `vvp`).
+Measured wall clock on a shared 8-vCPU Linux host,
 2026-11-19 (base `7fa81b8` with the flow of this section): **38 s** cold — no
 `flow/build/`, tools fetched — and **17 s** with the tools already cached.
 Both vary with the host and the network; CI runs the same command without
