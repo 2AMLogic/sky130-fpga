@@ -4,8 +4,11 @@
 # Shared toolchain-version banner, sourced by flow/layout.sh and
 # flow/sta-sweep.sh's check mode. Also home to resolve_icarus13(), the
 # Icarus Verilog 13.0+ resolver flow/sdf-resim.sh and
-# sim/sdf_port_interconnect/run.sh share (issue #443). Sourcing this file
-# defines variables and functions only; it runs no tool.
+# sim/sdf_port_interconnect/run.sh share (issue #443), and to
+# sky130_pdk_models_match(), the sky130_fd_sc_hd model-pair content check
+# flow/tile-functional-verification.sh and sim/sdf_port_interconnect/run.sh
+# share (issue #450). Sourcing this file defines variables and functions
+# only; it runs no tool.
 #
 # Why this exists (issue #23): klayout-tools (`klt`) and OpenROAD make no
 # output-format stability promise across releases. `klt place-and-route`
@@ -133,10 +136,47 @@ RECORDED_PDK_VERSION="open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b"
 # sim/sdf_port_interconnect/run.sh read one committed source and a future
 # model bump cannot leave the two asserting different values (issue #269).
 # Consumers compare bare hex -- a "sha256:"-prefixed string (e.g. issue
-# #265's sha256_of helper, if reused here) must be stripped first. Update
-# together with RECORDED_PDK_VERSION on an intentional PDK bump.
+# #265's sha256_of helper, if reused here) must be stripped first. The two
+# shell drivers compare them through sky130_pdk_models_match below, the one
+# content check for this pair (issue #450). Update together with
+# RECORDED_PDK_VERSION on an intentional PDK bump.
 RECORDED_PDK_MODELS_SHA256="12d5d6448ccf265c544d88402d5c10ab6de9bee8b8cde48eee1f31ea8c3c3e45"
 RECORDED_PDK_PRIMITIVES_SHA256="7d4b1441d06b0f2b9662befa675a0484d77149e04eb42a5f1fa2d4cfded7b2ce"
+
+# Decides whether a directory holds that pinned model pair, and prints the
+# digests it observed. The one content check for every driver that accepts a
+# sky130_fd_sc_hd Verilog model directory on its content rather than on its
+# path: sim/sdf_port_interconnect/run.sh's flat-layout pass (issue #269) and
+# flow/tile-functional-verification.sh's $PDK_ROOT / klt candidates (issue
+# #359), which each carried an inline copy until issue #450. (.github/
+# workflows/gate-sim.yml keeps verifying the pair it fetches with
+# `sha256sum -c` before exporting its root.)
+#
+# Each file is hashed through standard input, never by naming it on the
+# command line: `sha256sum FILE` escapes a file name that contains a
+# backslash or a newline and marks the line with a leading backslash of its
+# own, which `cut`/`awk` then hand on as part of the digest. Both inline
+# copies refused a correct pair under such a path for that reason.
+#
+# Prints "<models sha256> <primitives sha256>" as observed -- bare hex, an
+# empty field for a file that is absent -- for the callers' mismatch
+# diagnostics, and returns 0 iff BOTH equal the recorded pair above. The
+# exit status alone decides acceptance, so an incomplete pair is refused
+# exactly like a wrong one.
+#
+# Usage:  if observed="$(sky130_pdk_models_match "$dir")"; then ... fi
+sky130_pdk_models_match() {
+    local dir="$1"
+    local models="" primitives=""
+    if [[ -f "$dir/sky130_fd_sc_hd.v" ]]; then
+        models="$(sha256sum <"$dir/sky130_fd_sc_hd.v" | cut -d' ' -f1)"
+    fi
+    if [[ -f "$dir/primitives.v" ]]; then
+        primitives="$(sha256sum <"$dir/primitives.v" | cut -d' ' -f1)"
+    fi
+    echo "${models} ${primitives}"
+    [[ "$models" == "$RECORDED_PDK_MODELS_SHA256" && "$primitives" == "$RECORDED_PDK_PRIMITIVES_SHA256" ]]
+}
 
 # Prints the resolved sky130A PDK revision and, if it differs from
 # RECORDED_PDK_VERSION above, a warning. Split out from
