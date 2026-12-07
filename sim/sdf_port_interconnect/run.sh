@@ -135,9 +135,11 @@ fail() {
 # flow/tool_versions.sh defines variables and functions only and runs no tool:
 # sourcing it here, ahead of both halves of this section, yields
 # resolve_icarus13() -- the one Icarus 13.0+ resolver, shared with
-# flow/sdf-resim.sh since issue #443 -- and RECORDED_PDK_VERSION, the single
+# flow/sdf-resim.sh since issue #443 -- RECORDED_PDK_VERSION, the single
 # pinned PDK source flow/audit_evidence.py checks every record's
-# `provenance.pdk.version` against.
+# `provenance.pdk.version` against, and, for pass 2 below,
+# sky130_pdk_models_match() with the two recorded model digests it compares
+# against (issue #450).
 # shellcheck source=../../flow/tool_versions.sh
 source "$REPO_ROOT/flow/tool_versions.sh"
 
@@ -177,7 +179,11 @@ for candidate in \
 done
 # Pass 2 (issue #269): the flat ciel layout, which encodes no revision in its
 # path -- so it is accepted only when BOTH model files sha256-match the
-# recorded values above. A directory that fails the hash gate is skipped
+# recorded values in flow/tool_versions.sh. That comparison is
+# sky130_pdk_models_match (flow/tool_versions.sh, issue #450), the one
+# content check for the pair, which hashes each file through standard input
+# so a path containing a backslash cannot leak a sha256sum escaping mark
+# into the comparison. A directory that fails the hash gate is skipped
 # (never accepted, never substituted on revision proximity); the first one
 # seen is remembered so the refusal below can name what was refused.
 HASH_MISMATCH_DIR=""
@@ -185,18 +191,16 @@ HASH_MISMATCH_HASHES=""
 for candidate in \
     "${PDK_ROOT:+$PDK_ROOT}"/sky130A/libs.ref/sky130_fd_sc_hd/verilog \
     "$HOME"/.ciel/*/sky130A/libs.ref/sky130_fd_sc_hd/verilog; do
-    hashes=""
-    if [[ -f "$candidate/sky130_fd_sc_hd.v" && -f "$candidate/primitives.v" ]]; then
-        hashes="$(sha256sum "$candidate/sky130_fd_sc_hd.v" "$candidate/primitives.v" | awk '{print $1}' | tr '\n' ' ')"
-        hashes="${hashes% }"
+    if [[ ! -f "$candidate/sky130_fd_sc_hd.v" || ! -f "$candidate/primitives.v" ]]; then
+        continue
     fi
-    if [[ "$hashes" == "$RECORDED_PDK_MODELS_SHA256 $RECORDED_PDK_PRIMITIVES_SHA256" ]]; then
+    if observed="$(sky130_pdk_models_match "$candidate")"; then
         CELL_VERILOG_DIR="$candidate"
         break
     fi
-    if [[ -n "$hashes" && -z "$HASH_MISMATCH_DIR" ]]; then
+    if [[ -z "$HASH_MISMATCH_DIR" ]]; then
         HASH_MISMATCH_DIR="$candidate"
-        HASH_MISMATCH_HASHES="$hashes"
+        HASH_MISMATCH_HASHES="$observed"
     fi
 done
 if [[ -z "$CELL_VERILOG_DIR" ]]; then
