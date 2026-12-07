@@ -119,10 +119,13 @@ edited to match.
 
 The drift is **print-only** — the diff touches no part of the extraction,
 the corner list, the SDC constraints, the report trimming or the diff logic,
-so it cannot move the record's numbers. It is recorded as an explicit,
-commit-cited entry in `flow/audit_evidence.py`'s `ALLOWED_INPUT_DRIFT`
-rather than ignored, so any *further* drift on that file — or any drift on
-another pinned input — fails the audit rather than hiding behind this one.
+so it cannot move the record's numbers. Since `0054e5e` (PR #55) the record
+has been superseded by `20260921-062500-e8a37ad`, so the audit exempts its
+stale hashes through that successor — the issue #150 policy in
+`flow/audit_evidence.py`'s `_build_supersession`: a superseded record pins
+the tree as it was, and the exemption holds only if its `supersedes` chain
+reaches a surviving current record, which is checked in full — and no
+`ALLOWED_INPUT_DRIFT` entry exists for it.
 
 ### G-3 — not a gap in item 9, but noted: toolchain drift is unresolved
 

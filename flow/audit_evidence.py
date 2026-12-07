@@ -84,33 +84,6 @@ from pathlib import Path
 # fixed by rewriting the record -- it is accounted for here instead, and only
 # after confirming the change cannot move the record's numbers.
 ALLOWED_INPUT_DRIFT = {
-    ("20260909-225431-86f71d2", "flow/sta-sweep.sh"): (
-        "f38523e (PR #25, issue #23) added the flow/tool_versions.sh banner "
-        "and one extra check-mode error line. Diff is print-only: no change "
-        "to the extraction, the corner list, the SDC, the report trimming or "
-        "the diff logic, so it cannot move this record's numbers."
-    ),
-    ("20261008-234741-dc615b4", "flow/sta-sweep.sh"): (
-        "issue #113 added an opt-in --routed target (experimental composed tile) to the script. Default (BEL-only) target is unchanged: same "
-        "paths, requests, sanitizer mode and gate. Verified by re-running the "
-        "default check mode: every per-corner metric reproduced; the only "
-        "diffs are the SPEF *VERSION header / spef_sha256 from the installed "
-        "klt build, which predate this change (toolchain drift)."
-    ),
-    ("20261008-234741-dc615b4", "flow/sta_sanitize_names.py"): (
-        "issue #113 added a def-sanitize-hier mode used only by --routed. Default (BEL-only) target is unchanged: same "
-        "paths, requests, sanitizer mode and gate. Verified by re-running the "
-        "default check mode: every per-corner metric reproduced; the only "
-        "diffs are the SPEF *VERSION header / spef_sha256 from the installed "
-        "klt build, which predate this change (toolchain drift)."
-    ),
-    ("20261008-234741-dc615b4", "flow/sta_envelope_check.py"): (
-        "issue #113 added an opt-in --observation flag used only by --routed. Default (BEL-only) target is unchanged: same "
-        "paths, requests, sanitizer mode and gate. Verified by re-running the "
-        "default check mode: every per-corner metric reproduced; the only "
-        "diffs are the SPEF *VERSION header / spef_sha256 from the installed "
-        "klt build, which predate this change (toolchain drift)."
-    ),
     ("20261027-201500-9111a08", "flow/sta-sweep.sh"): (
         "Two reviewed harness edits, neither able to move this record's "
         "numbers. db5c038 (PR #279, issue #265) replaced the three inline "

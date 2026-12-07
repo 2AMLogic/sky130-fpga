@@ -45,7 +45,7 @@
         "role": "testbench",
         "path": "flow/audit_evidence.py",
         "passed": true,
-        "content_hash": "sha256:4f6eebebec33c3a80bd4ef208a17739fdfec514f6819879e7f483bae760e55b0"
+        "content_hash": "sha256:d2b651d4e91ef7cff8771069658998a1d0fc2a44fb024aa81a05585a44950e33"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "testbench",
         "path": "measurements/claim-traceability.md",
         "passed": true,
-        "content_hash": "sha256:dc5fd514adca7128de3aeb1058459393cc23084ebaa4a0911e08e2546e6bf4c6"
+        "content_hash": "sha256:9c2bad0ee10367bcff611741a782a9edeedf6757ad069244c2f655e4db975d4d"
       },
       {
         "check": "present",
