@@ -53,6 +53,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py`, `lvs_sanitize_verilog.py` | `layout/logic_tile.lvs.json` | - |
 | `erc.sh`, `erc_report_trim.py`, `erc_supply_spec.json` | `layout/logic_tile.erc.json` | - |
 | `sta-sweep.sh`, `sta_report_trim.py`, `sta_sanitize_names.py`, `sta_envelope_check.py` | `measurements/timing-characterization/logic_tile.sta.json` | - |
+| `sta_path_identity.py`, `sta_path_identity_job.py` | `measurements/timing-characterization-experimental/path-identity/` (EXPERIMENTAL, issue #117): the composed tile's binding-path identity -- two 18-corner `klt sta` requests over the committed DEF and SPEF, one with every `cfg[...]` input excluded. The `klt sta` runs are made on the Spot heavy image (`repo-script`, 2am#6548); `stage` / `summarize` / `table` are the worker-side phases | `flow-evidence.yml` (unit test only; the fleet run is not run in CI) |
 | `test_signoff_target.sh` | the read-only `--target <dir>` flag on `drc.sh`/`erc.sh`/`lvs.sh`/`sta-sweep.sh` (issue #259): default-path `klt` argv+cwd fixture, target argv, write-mode refusals, `--routed` alias, and the explicit empty-operand refusal on every driver incl. write modes (issue #370). Stubs `klt`/`openroad`/`yosys` on `PATH` — needs no klt, PDK or network (run manually: `./flow/test_signoff_target.sh`) | `signoff.yml` |
 | `layout_routed.sh`, `layout_routed_record.py`, `routed_checks.sh`, `routed_pitch.py` | `layout/experimental/` composed-tile canary (EXPERIMENTAL) | - |
 | `_report_trim.py` | shared driver of the `*_report_trim.py` scripts | - |
@@ -220,6 +221,21 @@ double-check on top of the in-artifact pins and the stated pin for the
 ERC claim. T1 checklist item 9 ("every claimed measurement has a
 committed testbench and a pinned PDK version") is what this is for; the
 full claim-by-claim walk is `measurements/claim-traceability.md`.
+
+**The one deliberate exception (issue #117):** the composed-tile
+path-identity evidence under
+`measurements/timing-characterization-experimental/path-identity/` and its
+record pin `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` -- the ciel
+install the fleet moved to (2am#4541) and the only sky130A deck on the Spot
+heavy image, where that measurement has to run because no worker may run
+OpenROAD; the volare `c6d73a35…` build is no longer fetchable.
+`flow/audit_evidence.py`'s `ALLOWED_PDK_DRIFT` admits exactly those paths at
+exactly that revision, and the two `*.sta.json` reports only while every
+corner's `deck.content_hash` equals the committed `c6d73a35` envelope's --
+the 18 `sky130_fd_sc_hd` liberty files are byte-identical between the two
+builds, so the timing decks are the pinned ones by content. Bumping
+`RECORDED_PDK_VERSION` is a repo-wide re-stamp and stays a separate
+decision.
 
 **Known drift (issue #23, unverified byte-level root cause):** running
 check mode against `klt 0.4.0` instead of the recorded toolchain has been
@@ -1336,6 +1352,33 @@ only the committed experimental DEF/GDS and does not re-run synthesis or
 place-and-route (`flow/layout_routed.sh` owns those; its artifacts already
 include the DEF and GDS the SPEF is extracted from, so no SPEF step was needed
 there).
+
+### `flow/sta_path_identity.py` — EXPERIMENTAL composed-tile binding-path identity (G4, issue #117)
+
+Answers the question the `--routed` sweep leaves open -- which path binds: a
+quasi-static `cfg[...]` input timed as if it toggled, or a datapath -- by
+timing the committed composed-tile geometry twice at the same 18 corners and
+reading klt's `worst_setup_path` / `worst_hold_path` identity: once exactly
+as `sta-sweep.sh --routed` times it, once with every `cfg[...]` input excluded
+through `constraints.false_path_from` (klayout-tools#2968, first in klt
+v0.9.0). Both requests name the 16 `*_out` track outputs in
+`constraints.report_ports`, so they differ in one field only. The DEF is the
+same `def-sanitize-hier` rewrite and the SPEF the committed one, so the
+parasitics are pinned by committed bytes and shared with the record this one
+answers.
+
+`klt sta` is OpenROAD, which a fleet worker cannot run, so the measurement is
+fleet-routed (2am#6548): `stage` builds the `repo-script` tarball (the
+sanitized DEF, the committed SPEF, the two requests, a pruned sky130A deck cut
+from the host's install, and `flow/sta_path_identity_job.py`) and prints the
+submit command; the shard runs the two requests on the Spot heavy image;
+`summarize` gates the collected responses (18 corners, constrained, complete
+annotation, path identity `ok` and consistent with the aggregate, the
+exclusion echoed exactly), trims them the way `sta_report_trim.py` trims the
+envelope and writes
+`measurements/timing-characterization-experimental/path-identity/`; `table`
+reprints the record's per-corner table from `summary.json`. `sta-sweep.sh`
+itself is unchanged. Regression: `test_sta_path_identity.py`.
 
 ### `flow/check_status_claims.py` — README/framework-gaps status drift check (issue #125)
 

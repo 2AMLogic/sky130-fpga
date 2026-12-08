@@ -387,6 +387,64 @@ PDK_NULL_UPSTREAM_GAP = {
     ),
 }
 
+# Records and reports that pin an open_pdks revision OTHER than
+# RECORDED_PDK_VERSION: path -> the one revision that path may pin, why, and
+# (for a `klt sta` report) the pinned-revision envelope its decks must
+# hash-match (issue #117).
+#
+# The repo pins the volare `c6d73a35…` build, which no fleet host or batch
+# image carries any more: the fleet moved to the ciel `f6eeac7d…` install
+# (2am#4541) and volare's feed no longer serves that commit. The one place
+# OpenROAD now runs for this repo is the Spot heavy image, so a measurement
+# made there resolves `f6eeac7d…` and klt writes that in-artifact. Rewriting
+# the version to the pin would falsify the provenance; bumping
+# RECORDED_PDK_VERSION re-stamps every other record and report, which is a
+# repo-wide decision this table does not make.
+#
+# What makes the drift tolerable is re-checked here, not trusted: a `klt sta`
+# deck's content_hash is the liberty file's sha256, so an entry with
+# `deck_hashes_from` is honoured only while every corner of that report timed
+# a deck byte-identical to the one the committed pinned-revision envelope
+# timed -- the hash-equality rule gate-sim.yml already applies to a ciel
+# revision (issue #269). The same path at a third revision, another path at
+# this one, or a differing deck each FAIL.
+ALLOWED_PDK_DRIFT = {
+    "measurements/timing-characterization-experimental/path-identity/unexcluded.sta.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "deck_hashes_from": "measurements/timing-characterization-experimental/logic_tile_routed.sta.json",
+        "reason": (
+            "issue #117: the composed-tile path-identity re-run, made on the Spot "
+            "heavy image (2am#6548) where only the ciel f6eeac7d deck exists; all 18 "
+            "sky130_fd_sc_hd liberty decks are byte-identical to the pinned "
+            "c6d73a35 build's (deck.content_hash equals the committed envelope's, "
+            "asserted here and by flow/test_sta_path_identity.py)"
+        ),
+    },
+    "measurements/timing-characterization-experimental/path-identity/cfg-excluded.sta.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "deck_hashes_from": "measurements/timing-characterization-experimental/logic_tile_routed.sta.json",
+        "reason": (
+            "issue #117: same run and deck as path-identity/unexcluded.sta.json "
+            "(the cfg-excluded request)"
+        ),
+    },
+    "measurements/timing-characterization-experimental/path-identity/summary.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "reason": (
+            "issue #117: derived by flow/sta_path_identity.py from the two "
+            "path-identity/*.sta.json responses beside it, which carry the deck check"
+        ),
+    },
+    "measurements/timing-characterization-experimental/records/20261208-120000-4f6881d.md": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "reason": (
+            "issue #117: the record of the path-identity re-run; its inputs are the "
+            "committed geometry and SPEF and its evidence the path-identity/ reports "
+            "beside it, which carry the deck check"
+        ),
+    },
+}
+
 _RECORD_META_RE = re.compile(r"<!--\s*record-meta\s*(\{.*?\})\s*-->", re.DOTALL)
 
 
@@ -407,6 +465,33 @@ class Audit:
 
     def note(self, msg: str) -> None:
         print(f"  note  {msg}")
+
+    def pdk_drift_allowance(self, rel: str, version, doc=None) -> str:
+        """The allowance text when `rel` may pin `version` instead of the
+        recorded PDK, else '' (the caller FAILs). A `deck_hashes_from` entry
+        is honoured only while every corner of `doc` timed a deck with the
+        same content_hash as the named pinned-revision envelope."""
+        drift = ALLOWED_PDK_DRIFT.get(rel)
+        if not drift or version != drift.get("version"):
+            return ""
+        reference = drift.get("deck_hashes_from")
+        if reference and not self.decks_match(doc or {}, reference):
+            return ""
+        return (f"pins {version!r}, not RECORDED_PDK_VERSION {self.recorded_pdk!r} -- "
+                f"allowed: {drift.get('reason')}")
+
+    def decks_match(self, doc: dict, reference: str) -> bool:
+        ref_path = self.root / reference
+        if not ref_path.is_file():
+            return False
+        try:
+            expected = json.loads(ref_path.read_text()).get("corners") or []
+        except (json.JSONDecodeError, AttributeError):
+            return False
+        pinned = {c.get("corner"): (c.get("deck") or {}).get("content_hash") for c in expected}
+        actual = {c.get("corner"): (c.get("deck") or {}).get("content_hash")
+                  for c in doc.get("corners") or []}
+        return bool(pinned) and actual == pinned
 
     # --- 1 + 2. records ---------------------------------------------------
 
@@ -560,10 +645,14 @@ class Audit:
         if not version:
             self.fail(f"{record_id}: record-meta pins no PDK version")
         elif version != self.recorded_pdk:
-            self.fail(
-                f"{record_id}: pinned PDK {version!r} != flow/tool_versions.sh's "
-                f"RECORDED_PDK_VERSION {self.recorded_pdk!r}"
-            )
+            allowance = self.pdk_drift_allowance(rel, version)
+            if allowance:
+                self.note(f"{record_id}: {allowance}")
+            else:
+                self.fail(
+                    f"{record_id}: pinned PDK {version!r} != flow/tool_versions.sh's "
+                    f"RECORDED_PDK_VERSION {self.recorded_pdk!r}"
+                )
         else:
             self.ok(f"{record_id}: PDK pinned, {version}")
 
@@ -627,13 +716,17 @@ class Audit:
                 continue
             pdk = (doc.get("provenance") or {}).get("pdk")
             if isinstance(pdk, dict):
-                if pdk.get("version") != self.recorded_pdk:
-                    self.fail(
-                        f"{rel}: provenance.pdk.version {pdk.get('version')!r} != "
-                        f"RECORDED_PDK_VERSION {self.recorded_pdk!r}"
-                    )
-                else:
+                if pdk.get("version") == self.recorded_pdk:
                     pinned += 1
+                    continue
+                allowance = self.pdk_drift_allowance(rel, pdk.get("version"), doc)
+                if allowance:
+                    self.note(f"{rel}: {allowance}")
+                    continue
+                self.fail(
+                    f"{rel}: provenance.pdk.version {pdk.get('version')!r} != "
+                    f"RECORDED_PDK_VERSION {self.recorded_pdk!r}"
+                )
             elif rel in PDK_NULL_UPSTREAM_GAP:
                 self.note(f"{rel}: provenance.pdk is null -- {PDK_NULL_UPSTREAM_GAP[rel]}")
             else:

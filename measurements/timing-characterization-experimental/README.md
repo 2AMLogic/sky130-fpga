@@ -14,6 +14,9 @@ logic_tile_routed.sta.json                  18-corner pdk.corners envelope (trim
 logic_tile_routed.spef                      the (name-sanitized) SPEF both annotate; pins spef_sha256
 corners/<corner>/lef-only.sta.json          per-corner, unannotated (LEF pin caps only)
 corners/<corner>/spef.sta.json              per-corner, SPEF-annotated
+path-identity/unexcluded.sta.json           18-corner re-run of the envelope with path identity (cfg timed; issue #117)
+path-identity/cfg-excluded.sta.json         the same with all 158 cfg[...] inputs excluded (false_path_from)
+path-identity/summary.json                  per-corner and per-output path identity derived from the two
 records/<YYYYMMDD-HHMMSS>-<sha>.md          append-only records
 ```
 
@@ -21,6 +24,9 @@ Reproduce: `./flow/sta-sweep.sh --routed` (check mode: re-extracts, re-times
 all 18 corners x {LEF-only, SPEF} plus the one multi-corner request, and
 diffs against the committed files; exit 0 iff identical and every SPEF run
 annotated completely). `./flow/sta-sweep.sh --routed --update` regenerates.
+The `path-identity/` evidence is made by `flow/sta_path_identity.py` (`stage`
+on a worker, the two `klt sta` requests on the Spot heavy image, then
+`summarize`; see flow/README.md).
 The committed SPEF carries the extractor's `*VERSION` header, so check mode
 is exact only under the `klt` build named in the latest record (the BEL-only
 check behaves the same way under a drifted build; see `flow/README.md`).
@@ -60,12 +66,23 @@ small (0.055 to 0.38 ns) at every corner.
 - **Stand-in matrix.** The topology (same-index) is ADR-0004 Proposed. If
   ADR-0004 is ratified differently, these numbers are invalidated and must be
   regenerated.
-- **Worst-path identity is not known.** `klt sta` reports metrics, not the
-  path. Configuration inputs (`cfg[...]`, a quasi-static 158-bit port) are
-  also non-clock inputs and so are timed as if toggling every cycle; a
-  config-bit -> track-output path is not a datapath and may be what binds. So
-  the figure is NOT "a BEL-input-to-output path through the matrix" until
-  path-level reporting/exclusion exists (filed upstream, generically: 2AMLogic/klayout-tools#2968; SPEF hierarchy-name mismatch: #2969).
+- **Worst-path identity: a cfg-input path, not a datapath, at 15 of 18
+  corners** (record `records/20261208-120000-4f6881d.md`, issue #117,
+  experimental). The committed envelope's worst setup path is
+  `cfg[132]` -> `s_out[3]` -- a quasi-static 158-bit config input timed as if
+  it toggled every cycle -- at every corner except `ss_n40C_1v35`, `1v40` and
+  `1v44`. Re-timed with all 158 `cfg[...]` inputs excluded
+  (`constraints.false_path_from`, klayout-tools#2968), a track-input ->
+  track-output datapath binds at all 18 corners and is 0.018 to 0.113 ns
+  shorter: `tt_025C_1v80` 2.622 ns (`w_in[0]` -> `s_out[3]`), and
+  `ss_n40C_1v28` 24.570 ns (`n_in[0]` -> `s_out[3]`), which still has 16
+  violating endpoints. So the figures above are cfg-path figures, not
+  datapath delays; the datapath figures are the record's. Even those are
+  boundary-constrained port-to-port path delays through the composed tile as
+  routed, NOT "a BEL-input-to-output path through the matrix": the klt v0.9.0
+  report used here names each path's endpoints, not its instances
+  (`constraints.report_instances`, first in klt v0.10.0, can supply that). No ratified claim changes.
+  (Evidence under `path-identity/`; SPEF hierarchy-name mismatch: #2969.)
 - **Single-tile only.** No abutment, no inter-tile wire, no clock
   distribution (ideal clock, `clock_skew_ns` 0), no input slew/drive or
   output load model beyond the LEF pin capacitances.

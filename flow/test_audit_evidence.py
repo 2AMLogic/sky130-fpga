@@ -185,5 +185,72 @@ class ReportPins(unittest.TestCase):
         self.assertEqual(len(run({"layout/experimental/run-records/y.json": prov("bad")})), 1)
 
 
+def decks(version, corner_hash):
+    doc = prov(version)
+    doc["corners"] = [{"corner": "tt_025C_1v80", "deck": {"content_hash": corner_hash}}]
+    return doc
+
+
+OTHER = "open_pdks fleet"
+
+
+class AllowedPdkDrift(unittest.TestCase):
+    """ALLOWED_PDK_DRIFT (issue #117): one named path may pin one named
+    revision, and only while its decks hash-match the pinned-revision
+    envelope the entry names."""
+
+    def setUp(self):
+        orig = dict(A.ALLOWED_PDK_DRIFT)
+        self.addCleanup(lambda: (A.ALLOWED_PDK_DRIFT.clear(), A.ALLOWED_PDK_DRIFT.update(orig)))
+        A.ALLOWED_PDK_DRIFT.clear()
+        A.ALLOWED_PDK_DRIFT["measurements/m/plain.json"] = {"version": OTHER, "reason": "reviewed"}
+        A.ALLOWED_PDK_DRIFT["measurements/m/decks.json"] = {
+            "version": OTHER, "reason": "reviewed",
+            "deck_hashes_from": "measurements/m/envelope.json"}
+
+    def envelope(self):
+        return {"corners": [{"corner": "tt_025C_1v80", "deck": {"content_hash": "sha256:pinned"}}]}
+
+    def test_listed_path_at_listed_revision_passes(self):
+        self.assertEqual(run({"measurements/m/plain.json": prov(OTHER)}), [])
+
+    def test_same_path_at_a_third_revision_fails(self):
+        self.assertEqual(len(run({"measurements/m/plain.json": prov("open_pdks third")})), 1)
+
+    def test_other_path_at_the_listed_revision_fails(self):
+        f = run({"measurements/m/other.json": prov(OTHER)})
+        self.assertEqual(len(f), 1)
+        self.assertIn("measurements/m/other.json", f[0])
+
+    def test_decks_must_hash_match_the_named_envelope(self):
+        files = {"measurements/m/envelope.json": self.envelope()}
+        good = dict(files, **{"measurements/m/decks.json": decks(OTHER, "sha256:pinned")})
+        self.assertEqual(run(good), [])
+        bad = dict(files, **{"measurements/m/decks.json": decks(OTHER, "sha256:other")})
+        self.assertEqual(len(run(bad)), 1)
+        missing = {"measurements/m/decks.json": decks(OTHER, "sha256:pinned")}
+        self.assertEqual(len(run(missing)), 1)
+
+    def test_record_may_pin_the_listed_revision(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "h.sh").write_text("#!/bin/sh\n")
+            (root / "measurements/m/records").mkdir(parents=True)
+            meta = {"record_id": "R", "harness": "h.sh",
+                    "provenance": {"pdk": {"version": OTHER}, "inputs": []}}
+            (root / "measurements/m/records/r.md").write_text(
+                f"<!-- record-meta {json.dumps(meta)} -->\n")
+            A.ALLOWED_PDK_DRIFT["measurements/m/records/r.md"] = {"version": OTHER, "reason": "reviewed"}
+            audit = A.Audit(root, PIN_PDK)
+            with redirect_stdout(io.StringIO()):
+                audit.audit_records()
+            self.assertEqual(audit.failures, [])
+            A.ALLOWED_PDK_DRIFT["measurements/m/records/r.md"]["version"] = "open_pdks third"
+            audit = A.Audit(root, PIN_PDK)
+            with redirect_stdout(io.StringIO()):
+                audit.audit_records()
+            self.assertEqual(len(audit.failures), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
