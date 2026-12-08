@@ -79,8 +79,9 @@ small (0.055 to 0.38 ns) at every corner.
   violating endpoints. So the figures above are cfg-path figures, not
   datapath delays; the datapath figures are the record's. Even those are
   boundary-constrained port-to-port path delays through the composed tile as
-  routed, NOT "a BEL-input-to-output path through the matrix": the report
-  names each path's endpoints, not its instances. No ratified claim changes.
+  routed, NOT "a BEL-input-to-output path through the matrix": the klt v0.9.0
+  report used here names each path's endpoints, not its instances
+  (`constraints.report_instances`, first in klt v0.10.0, can supply that). No ratified claim changes.
   (Evidence under `path-identity/`; SPEF hierarchy-name mismatch: #2969.)
 - **Single-tile only.** No abutment, no inter-tile wire, no clock
   distribution (ideal clock, `clock_skew_ns` 0), no input slew/drive or
