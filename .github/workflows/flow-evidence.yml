@@ -109,6 +109,15 @@ jobs:
       - name: 'PDK-resolution gate regression (hermetic, issue #269)'
         run: ./sim/sdf_port_interconnect/test_pdk_gate.sh
 
+      # The composed-tile binding-path harness (issue #117): the DEF port
+      # scan, the two klt sta requests, the response gate and the summary
+      # are pure Python, and the test also pins the committed path-identity
+      # evidence (18 corners, every cfg bit excluded, decks byte-identical
+      # to the committed envelope's). The klt sta runs themselves are made on
+      # the Spot heavy image and are not repeated in CI.
+      - name: 'Composed-tile STA path-identity harness regression (hermetic, issue #117)'
+        run: python3 -I flow/test_sta_path_identity.py
+
       - name: 'Cell-model resolution helper regression (hermetic, issue #375)'
         run: ./flow/test_pdk_root.sh
 
