@@ -619,7 +619,7 @@ def summarize_command(job_dir: Path, out_dir: Path, committed_envelope: Path) ->
         },
         "requests": build_requests(pins),
         "deck_hash_comparison": deck_hash_comparison(responses, load_json(committed_envelope)),
-        **summarize(responses["unexcluded"], responses["cfg_excluded"], pins),
+        **summarize(responses["unexcluded"], responses["cfg-excluded"], pins),
     }
     write_json(out_dir / "summary.json", summary)
     print(f"=== evidence written under {out_dir} ===")

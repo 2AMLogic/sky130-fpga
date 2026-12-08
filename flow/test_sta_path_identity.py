@@ -2,10 +2,11 @@
 """Unit tests for flow/sta_path_identity.py (issue #117). stdlib only.
 
 Covers the pure half of the harness -- the DEF port scan, the two requests,
-the path classification, the gate and the summary -- against synthetic
-responses in klt's `pdk.corners` shape, and then the committed evidence
-under measurements/timing-characterization-experimental/path-identity/: that
-it covers all 18 corners, excluded every `cfg` bit, timed liberty decks
+the path classification, the gate, the summary and the summarize_command
+phase over a synthetic job directory -- against synthetic responses in klt's
+`pdk.corners` shape, and then the committed evidence under
+measurements/timing-characterization-experimental/path-identity/: that it
+covers all 18 corners, excluded every `cfg` bit, timed liberty decks
 byte-identical to the committed envelope's, and that the record's table is
 the one summary.json regenerates.
 
@@ -14,6 +15,7 @@ the one summary.json regenerates.
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -290,6 +292,77 @@ class GateAndSummary(unittest.TestCase):
         result = S.deck_hash_comparison({"a": plain, "b": excluded}, committed)
         self.assertFalse(result["all_match"])
         self.assertEqual(result["per_corner"][S.CORNERS[0]], {"a": False, "b": False})
+
+
+def synthetic_job_dir(root: Path, pins, *, break_request=False):
+    """A collected build/sta in the shape the shard leaves: the two requests
+    as sent and the two responses. The gate()/summarize() tests above hand
+    the fixture straight to those functions; this is the only path through
+    summarize_command(), which indexes by the RUNS keys and writes."""
+    job_dir = root / "build" / "sta"
+    job_dir.mkdir(parents=True)
+    plain, excluded = fixture(pins)
+    responses = {"unexcluded": plain, "cfg-excluded": excluded}
+    for run, _ in S.RUNS:
+        request = copy.deepcopy(S.build_requests(pins)[run])
+        if break_request and run == "cfg-excluded":
+            request["constraints"]["clock_period_ns"] += 1
+        S.write_json(job_dir / f"request-{run}.json", request)
+        S.write_json(job_dir / f"{run}.json", responses[run])
+    return job_dir
+
+
+class SummarizeCommand(unittest.TestCase):
+    """summarize_command() end to end: the phase that reads the collected
+    job directory, checks the sent requests, gates, trims and writes."""
+
+    def setUp(self):
+        self.pins = S.def_pins(COMMITTED_DEF.read_text(encoding="utf-8"))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_gates_trims_and_writes_both_runs_and_the_summary(self):
+        job_dir = synthetic_job_dir(self.root, self.pins)
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.summarize_command(job_dir, out_dir, REPO / S.COMMITTED_ENVELOPE), 0)
+        summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["schema"], "sky130-fpga.sta-path-identity/1")
+        self.assertEqual(summary["issue"], 117)
+        self.assertEqual([c["corner"] for c in summary["corners"]], list(S.CORNERS))
+        self.assertEqual(summary["binding_startpoint_tally"], {
+            "unexcluded": {"cfg-input": 18}, "cfg_excluded": {"track-input": 18},
+        })
+        self.assertEqual(sorted(p.name for p in out_dir.iterdir()),
+                         ["cfg-excluded.sta.json", "summary.json", "unexcluded.sta.json"])
+        for run, _ in S.RUNS:
+            trimmed = json.loads((out_dir / f"{run}.sta.json").read_text(encoding="utf-8"))
+            self.assertEqual(trimmed["layout_def_sha256"], S.sha256_of(COMMITTED_DEF))
+            self.assertEqual(trimmed["spef_sha256"], S.sha256_of(REPO / S.TIMING_DIR / S.SPEF_NAME))
+        excluded = json.loads((out_dir / "cfg-excluded.sta.json").read_text(encoding="utf-8"))
+        self.assertEqual(excluded["false_path_from"], S.exclusion_list(self.pins))
+
+    def test_refuses_a_sent_request_that_is_not_what_the_harness_builds(self):
+        job_dir = synthetic_job_dir(self.root, self.pins, break_request=True)
+        out_dir = self.root / "evidence"
+        with self.assertRaises(SystemExit):
+            S.summarize_command(job_dir, out_dir, REPO / S.COMMITTED_ENVELOPE)
+        self.assertFalse(out_dir.exists())
+
+    def test_gate_failure_writes_nothing(self):
+        job_dir = synthetic_job_dir(self.root, self.pins)
+        response = json.loads((job_dir / "cfg-excluded.json").read_text(encoding="utf-8"))
+        response["corners"][0]["worst_setup_path"]["status"] = "unavailable"
+        S.write_json(job_dir / "cfg-excluded.json", response)
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.summarize_command(job_dir, out_dir, REPO / S.COMMITTED_ENVELOPE), 1)
+        self.assertFalse(out_dir.exists())
+
+    def test_missing_response_is_a_usage_error(self):
+        job_dir = synthetic_job_dir(self.root, self.pins)
+        (job_dir / "cfg-excluded.json").unlink()
+        with self.assertRaises(SystemExit):
+            S.summarize_command(job_dir, self.root / "evidence", REPO / S.COMMITTED_ENVELOPE)
 
 
 class CommittedEvidence(unittest.TestCase):
