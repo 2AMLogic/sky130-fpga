@@ -4,9 +4,14 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
 ## Entries
+
+### 2026-12-08
+
+- **PR #458**: measure(timing-exp): identify the composed-tile binding path -- cfg-input, not datapath, at 15 of 18 corners
 
 ### 2026-12-07
 
@@ -388,13 +393,4 @@ Chronological record of merged pull requests and closed issues, maintained by th
 - **Issue #78** (closed): Tile switch matrix: generate RTL from the FABulous description and verify it in sim/
 - **Issue #77** (closed): spec: write decision record for the five G1 tile-description discrepancies (ADR-0004)
 - **Issue #68** (closed): T1 item 5: re-run the 18-corner timing sweep under a klt sta that emits timing_status, and cite it
-
-### 2026-10-08
-
-- **PR #76**: feat(design): pin FABulous 2.2.0 and commit LOGIC4 tile description (G1)
-- **PR #75**: docs(measurements): re-try SDF-annotated leg after klayout-tools#1890 closed; still BLOCKED (#72)
-- **PR #71**: feat(signoff): bind T1 items 1, 2, 9, 10 to audited artifacts
-- **Issue #73** (closed): G1: pin FABulous and commit a tile description for the logic tile
-- **Issue #72** (closed): Re-run the SDF-annotated gate-level leg now that klayout-tools#1890 is closed
-- **Issue #67** (closed): T1 items 1, 2, 9, 10: bind each to its audited artifact now that klayout-tools#2718 has landed
 
