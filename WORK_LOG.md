@@ -9,6 +9,12 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #462**: refactor: run the gate-sim PDK fetch script in CI and its retry test
+- **PR #461**: feat(sta): stage a pilot-gated BEL-to-track timing query
+- **Issue #460** (closed): Run the gate-sim PDK fetch directly in CI and its retry test
+
 ### 2026-12-08
 
 - **PR #458**: measure(timing-exp): identify the composed-tile binding path -- cfg-input, not datapath, at 15 of 18 corners
