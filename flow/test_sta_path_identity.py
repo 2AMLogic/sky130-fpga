@@ -18,12 +18,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _modload import load_module as _load  # noqa: E402
 
 S = _load("sta_path_identity", REPO / "flow" / "sta_path_identity.py")
+
+J = _load("sta_path_identity_job", REPO / "flow" / S.JOB_SCRIPT)
 
 EVIDENCE = REPO / S.EVIDENCE_DIR
 COMMITTED_DEF = REPO / S.LAYOUT_DIR / f"{S.TOP_MODULE}.def"
@@ -120,6 +123,92 @@ def response(entries, *, false_path_from=None, status="ok"):
     if false_path_from is not None:
         doc["false_path_from"] = list(false_path_from)
     return doc
+
+
+class BelToTrack(unittest.TestCase):
+    def setUp(self):
+        self.pins = [
+            "w_in[0]",
+            "g_slice_1__u_slice___14_/X",
+            "u_sm___117_/A2",
+            "s_out[3]",
+        ]
+        self.check = {
+            "path_type": "max",
+            "target_clock": "clk",
+            "slack": 12e-9,
+            "startpoint": self.pins[0],
+            "endpoint": self.pins[-1],
+            "source_path": [
+                {"pin": pin, "arrival": value}
+                for pin, value in zip(self.pins, (0, 2e-9, 3e-9, 8e-9))
+            ],
+        }
+
+    def test_subtract_on_lowest_slack_check_only(self):
+        other = copy.deepcopy(self.check)
+        other["slack"] = 15e-9
+        other["source_path"][1]["arrival"] = 7e-9
+        row = J.segment_result({"checks": [other, self.check]})
+        self.assertEqual(row["bel_arrival_s"], 2e-9)
+        self.assertEqual(row["track_arrival_s"], 8e-9)
+        self.assertAlmostEqual(row["delay_ns"], 6.0)
+
+    def test_empty_report_is_distinct_from_malformed_report(self):
+        self.assertEqual(
+            J.segment_result({"checks": []}), {"status": "no qualifying timed path"}
+        )
+        for report in ({}, {"checks": None}):
+            with self.subTest(report=report), self.assertRaises(TypeError):
+                J.segment_result(report)
+
+    def test_require_ordered_pins_at_track_endpoint(self):
+        path = self.check["source_path"]
+        for bad in (
+            path[:1] + path[2:],
+            [path[i] for i in (0, 2, 1, 3)],
+            path + path[:1],
+        ):
+            with self.subTest(path=bad), self.assertRaises(ValueError):
+                J.segment_result({"checks": [dict(self.check, source_path=bad)]})
+
+    def test_require_constrained_max_path_and_finite_arrivals(self):
+        for update in (
+            {"slack": None},
+            {"path_type": "min"},
+            {"target_clock": None},
+            {"endpoint": "e_out[1]"},
+        ):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                J.segment_result({"checks": [dict(self.check, **update)]})
+        self.check["source_path"][1]["arrival"] = float("nan")
+        with self.assertRaises(ValueError):
+            J.segment_result({"checks": [self.check]})
+
+    def test_empty_pilot_preserves_result_and_stops_before_other_corners(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / J.PILOT).mkdir()
+            deck = out / "test.lib"
+            deck.touch()
+            manifest = {
+                "shipped": {},
+                "liberty": {deck.name: S.sha256_of(deck)},
+                "bel_to_track": {
+                    "files": {},
+                    "liberty_paths": {"other": str(deck), J.PILOT: str(deck)},
+                },
+            }
+            empty = {"status": "no qualifying timed path"}
+            with (
+                patch.object(J, "OUT", out),
+                patch.object(J, "LOG", out / "sta.log"),
+                patch.object(J, "measure_corner", return_value=empty) as measure,
+                self.assertRaisesRegex(ValueError, "nominal pilot"),
+            ):
+                J.run_bel_to_track(manifest)
+            measure.assert_called_once_with(J.PILOT, str(deck), {})
+            self.assertEqual(J.load_json(out / J.PILOT / "result.json"), empty)
 
 
 class DefScan(unittest.TestCase):
