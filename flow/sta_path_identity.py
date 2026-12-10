@@ -35,6 +35,11 @@ fleet run, and `flow/sta_path_identity_job.py` is what the shard runs.
               measurements/timing-characterization-experimental/path-identity/
   table       print the record's per-corner markdown table from summary.json
 
+For the fixed BEL-to-track segment, `stage --bel-to-track` prints the Spot
+submit command. The shard validates tt_025C_1v80 first and reuses its row.
+Each collected build/sta/<corner>/ contains the raw OpenSTA JSON, annotation
+report, engine log and result.json with the two arrivals in seconds.
+
 The SPEF is the committed one, not a re-extraction: the parasitics are then
 pinned by committed bytes and shared with the record this one answers
 (records/20261009-120000-5d440b8.md), so the comparison between the two runs
@@ -47,7 +52,7 @@ figures are `clock_period_ns - slack_ns` under the zero I/O-delay convention,
 which is a boundary-constrained path delay, not a characterized BEL pin delay.
 
 Usage:
-    sta_path_identity.py stage [--out DIR]
+    sta_path_identity.py stage [--out DIR] [--bel-to-track]
     sta_path_identity.py summarize --job-dir DIR [--out-dir DIR]
     sta_path_identity.py table [--summary FILE]
 
@@ -462,7 +467,49 @@ def resolve_pdk() -> dict:
     return pdk
 
 
-def stage(out: Path) -> int:
+def stage_bel_to_track(src: Path, cell_ref: Path, manifest: dict) -> None:
+    """Pin the native query to the actual layout and Liberty bytes timed in #458."""
+    reference = load_json(REPO_ROOT / EVIDENCE_DIR / "cfg-excluded.sta.json")
+    if manifest["pdk"]["version"] != reference["provenance"]["pdk"]["version"]:
+        raise ValueError("the LEF source PDK revision differs from #458")
+    if (
+        manifest["inputs"][f"{LAYOUT_DIR}/{TOP_MODULE}.def"]
+        != reference["layout_def_sha256"]
+        or manifest["shipped"][DEF_NAME]
+        != reference["provenance"]["input"]["content_hash"]
+        or manifest["shipped"][SPEF_NAME] != reference["spef_sha256"]
+    ):
+        raise ValueError("the DEF or SPEF differs from the #458 inputs")
+    liberties = {entry["corner"]: entry["deck"] for entry in reference["corners"]}
+    if set(liberties) != set(CORNERS):
+        raise ValueError("the #458 Liberty corner set differs from CORNERS")
+    for corner in CORNERS:
+        if (
+            manifest["liberty"][f"{STD_CELL_LIBRARY}__{corner}.lib"]
+            != liberties[corner]["content_hash"]
+        ):
+            raise ValueError(f"{corner}: Liberty differs from #458")
+
+    tcl = Path("scripts/bel_to_track.tcl")
+    shutil.copy2(SCRIPT_DIR / tcl.name, src / tcl)
+    cell_ref = cell_ref.relative_to(src)
+    files = {
+        "STA_DEF": DEF_NAME,
+        "STA_SPEF": SPEF_NAME,
+        "STA_TECH_LEF": str(cell_ref / "techlef" / f"{STD_CELL_LIBRARY}__nom.tlef"),
+        "STA_CELL_LEF": str(cell_ref / "lef" / f"{STD_CELL_LIBRARY}.lef"),
+    }
+    for path in (tcl, files["STA_TECH_LEF"], files["STA_CELL_LEF"]):
+        manifest["shipped"][str(path)] = sha256_of(src / path)
+    manifest["bel_to_track"] = {
+        "files": files,
+        "liberty_paths": {
+            c: str(cell_ref / "lib" / f"{STD_CELL_LIBRARY}__{c}.lib") for c in CORNERS
+        },
+    }
+
+
+def stage(out: Path, *, bel_to_track: bool = False) -> int:
     committed_def = REPO_ROOT / LAYOUT_DIR / f"{TOP_MODULE}.def"
     committed_spef = REPO_ROOT / TIMING_DIR / SPEF_NAME
     for path in (committed_def, committed_spef):
@@ -499,9 +546,11 @@ def stage(out: Path) -> int:
         check=True,
     )
     shutil.copy2(committed_spef, src / SPEF_NAME)
-    requests = build_requests(def_pins(sanitized.read_text(encoding="utf-8")))
-    for run, request_name in RUNS:
-        write_json(src / request_name, requests[run])
+    runs = () if bel_to_track else RUNS
+    if runs:
+        requests = build_requests(def_pins(sanitized.read_text(encoding="utf-8")))
+        for run, request_name in runs:
+            write_json(src / request_name, requests[run])
     (src / "scripts").mkdir(parents=True)
     shutil.copy2(SCRIPT_DIR / JOB_SCRIPT, src / "scripts" / JOB_SCRIPT)
     (src / "scripts" / JOB_SCRIPT).chmod(0o755)
@@ -522,7 +571,7 @@ def stage(out: Path) -> int:
     for corner in CORNERS:
         shutil.copy2(lib_dir / f"{STD_CELL_LIBRARY}__{corner}.lib", cell_ref / "lib")
 
-    write_json(src / "manifest.json", {
+    manifest = {
         "issue": 117,
         "pdk": {"name": PDK_VARIANT, "version": pdk.get("version")},
         "inputs": {
@@ -533,14 +582,17 @@ def stage(out: Path) -> int:
         "shipped": {
             DEF_NAME: sha256_of(sanitized),
             SPEF_NAME: sha256_of(src / SPEF_NAME),
-            **{name: sha256_of(src / name) for _, name in RUNS},
+            **{name: sha256_of(src / name) for _, name in runs},
             f"scripts/{JOB_SCRIPT}": sha256_of(src / "scripts" / JOB_SCRIPT),
         },
         "liberty": {
             f"{STD_CELL_LIBRARY}__{corner}.lib": sha256_of(cell_ref / "lib" / f"{STD_CELL_LIBRARY}__{corner}.lib")
             for corner in CORNERS
         },
-    })
+    }
+    if bel_to_track:
+        stage_bel_to_track(src, cell_ref, manifest)
+    write_json(src / "manifest.json", manifest)
     with tarfile.open(tarball, "w:gz") as tar:
         tar.add(src, arcname=".")
     print(f"=== tarball {tarball} ({tarball.stat().st_size} bytes) sha256 {sha256_of(tarball)} ===")
@@ -637,6 +689,8 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p_stage = sub.add_parser("stage", help="build the repo-script tarball")
     p_stage.add_argument("--out", default=str(DEFAULT_STAGE_DIR))
+    p_stage.add_argument("--bel-to-track", action="store_true",
+                         help="stage the native OpenSTA segment query, with a nominal pilot first")
     p_summarize = sub.add_parser("summarize", help="gate, trim and write the evidence")
     p_summarize.add_argument("--job-dir", required=True,
                              help="the collected build/sta directory (run/s00/files/build/sta)")
@@ -647,7 +701,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "stage":
-        return stage(Path(args.out).resolve())
+        return stage(Path(args.out).resolve(), bel_to_track=args.bel_to_track)
     if args.command == "summarize":
         return summarize_command(Path(args.job_dir).resolve(), Path(args.out_dir).resolve(),
                                  Path(args.committed_envelope).resolve())

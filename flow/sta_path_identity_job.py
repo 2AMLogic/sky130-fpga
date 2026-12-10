@@ -4,8 +4,10 @@
 What the `repo-script` shard runs on the Spot batch fleet's heavy image for
 issue #117: the two 18-corner `klt sta` requests over the committed
 composed-tile geometry and its committed SPEF -- one without and one with
-all 158 `cfg[...]` inputs excluded by `constraints.false_path_from` -- and
-nothing else. Both requests also name the 16 `*_out` track outputs in
+all 158 `cfg[...]` inputs excluded by `constraints.false_path_from`.
+With `stage --bel-to-track` the job instead makes one ordered native OpenSTA
+query per corner, starting with a required nominal pilot.
+Both original requests name the 16 `*_out` track outputs in
 `constraints.report_ports`, so the two runs differ in exactly one field.
 
 Why it runs there and not under `flow/sta-sweep.sh`: fleet workers have no
@@ -23,12 +25,13 @@ has a recorded answer rather than a presumed one.
 Runs from the source root. Everything it learns lands under build/sta, the
 job's declared `--output`, so a failed run still returns its evidence.
 
-Exit status: 0 iff both `klt sta` runs exit 0 and each response reports
-`status: ok` with all 18 corners `constrained`; 1 otherwise (the partial
-evidence is still under build/sta).
+Exit status: 0 after both constrained klt runs or a successful native pilot
+and its remaining 17 corner reports. Partial evidence stays under build/sta.
 """
 
+import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -44,6 +47,10 @@ RUNS = (
     ("cfg-excluded", "request-cfg-excluded.json"),
 )
 LOG = OUT / "sta.log"
+BEL_PIN = "g_slice_1__u_slice___14_/X"
+MATRIX_PIN = "u_sm___117_/A2"
+TRACK_PORT = "s_out[3]"
+PILOT = "tt_025C_1v80"
 
 
 def now() -> str:
@@ -205,9 +212,122 @@ def collect_engine_logs() -> None:
     say(f"collected .klt/sta -> {target} ({total} bytes)")
 
 
+def finite_number(value) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def constrained_checks(report: dict) -> list:
+    checks = report.get("checks")
+    if not isinstance(checks, list):
+        raise TypeError("OpenSTA report is missing its checks list")
+    for check in checks:
+        if (
+            check.get("path_type") != "max"
+            or check.get("target_clock") != "clk"
+            or check.get("endpoint") != TRACK_PORT
+            or not finite_number(check.get("slack"))
+        ):
+            raise ValueError(
+                f"expected a constrained max check to {TRACK_PORT} against clk"
+            )
+    return checks
+
+
+def segment_result(report: dict) -> dict:
+    checks = constrained_checks(report)
+    if not checks:
+        return {"status": "no qualifying timed path"}
+    check = min(checks, key=lambda c: c["slack"])
+    path = check["source_path"]
+    pins = [stage["pin"] for stage in path]
+    route = (BEL_PIN, MATRIX_PIN, TRACK_PORT)
+    if [pin for pin in pins if pin in route] != list(route) or pins[-1] != TRACK_PORT:
+        raise ValueError(f"selected path does not traverse {route} in order: {pins}")
+    bel = path[pins.index(BEL_PIN)].get("arrival")
+    track = path[-1].get("arrival")
+    if not finite_number(bel) or not finite_number(track):
+        raise ValueError("selected BEL and track arrivals must both be finite seconds")
+    return {
+        "status": "measured",
+        "startpoint": check["startpoint"],
+        "route": route,
+        "slack_s": check["slack"],
+        "bel_arrival_s": bel,
+        "track_arrival_s": track,
+        "delay_ns": (track - bel) * 1e9,
+    }
+
+
+def measure_corner(corner: str, liberty: str, files: dict) -> dict:
+    dest = OUT / corner
+    dest.mkdir()
+    env = dict(
+        os.environ,
+        **files,
+        STA_OUT=str(dest),
+        STA_LIBERTY=liberty,
+        STA_BEL=BEL_PIN,
+        STA_MATRIX=MATRIX_PIN,
+    )
+    log = dest / "openroad.log"
+    with log.open("w") as fh:
+        subprocess.run(
+            ["openroad", "-no_init", "-exit", "scripts/bel_to_track.tcl"],
+            env=env,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
+            check=True,
+        )
+    reader_log = log.read_text().partition("BEGIN read_spef\n")[2]
+    reader, end, _ = reader_log.partition("END read_spef\n")
+    if not end or "warning" in reader.lower() or "error" in reader.lower():
+        raise ValueError(
+            f"{corner}: SPEF read incomplete or reported a diagnostic (see {log})"
+        )
+    annotation = (dest / "annotation.txt").read_text().splitlines()
+    if not {
+        "Found 0 unannotated drivers.",
+        "Found 0 partially unannotated drivers.",
+    } <= set(annotation):
+        raise ValueError(
+            f"{corner}: incomplete SPEF annotation (see {dest}/annotation.txt)"
+        )
+    if not constrained_checks(json.loads((dest / "endpoint.json").read_text())):
+        raise ValueError(f"{corner}: no constrained max path to {TRACK_PORT}")
+    return segment_result(json.loads((dest / "bel-to-track.json").read_text()))
+
+
+def run_bel_to_track(manifest: dict) -> int:
+    (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    query = manifest["bel_to_track"]
+    liberties = query["liberty_paths"]
+    hashes = dict(manifest["shipped"])
+    for path in liberties.values():
+        hashes[path] = manifest["liberty"][Path(path).name]
+    for path, expected in hashes.items():
+        if "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"staged bytes differ from manifest: {path}")
+
+    for corner in [PILOT, *(c for c in liberties if c != PILOT)]:
+        say(f"measuring {corner}")
+        row = measure_corner(corner, liberties[corner], query["files"])
+        (OUT / corner / "result.json").write_text(json.dumps(row, indent=2) + "\n")
+        say(f"{corner}: {row}")
+        if corner == PILOT and row["status"] != "measured":
+            raise ValueError("nominal pilot has no qualifying timed path")
+    return 0
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     record_environment()
+    manifest = load_json(Path("manifest.json"))
+    if "bel_to_track" in manifest:
+        try:
+            return run_bel_to_track(manifest)
+        except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as exc:
+            say(f"BEL-to-track run error: {exc}")
+            return 1
     if not record_pdk_resolution():
         say("FATAL: the shipped deck does not resolve")
         return 1
