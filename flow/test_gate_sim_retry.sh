@@ -2,8 +2,8 @@
 # flow/test_gate_sim_retry.sh (issue #453)
 #
 # Hermetic regression for the bounded retry around `ciel enable` in
-# .github/workflows/gate-sim.yml's "Fetch pinned sky130_fd_sc_hd models
-# (ciel, throwaway root)" step.
+# flow/fetch_pdk_models.sh, the script .github/workflows/gate-sim.yml's
+# "Fetch pinned sky130_fd_sc_hd models (ciel, throwaway root)" step runs.
 #
 # The flake it guards: ciel downloads through httpx with the library's
 # default 5 s read timeout and `ciel enable` exits 255 on any exception
@@ -11,10 +11,17 @@
 # stalled read failed the whole gate-sim lane for a PR that could not cause
 # it (issue #453: PR #449, run 47760074578, 10 s into the step).
 #
-# Method, the flow/test_stale_base_gate.sh leg-2 idiom: the step's whole run
-# block is extracted from the working-tree workflow with awk -- exactly the
-# script the runner executes -- and replayed under the runner's shell flags
-# (bash -e -o pipefail) with
+# Method: flow/fetch_pdk_models.sh itself is replayed -- the file the runner
+# executes, read from the working tree. Nothing is recovered from the
+# workflow's YAML (issue #460): until then the run block was extracted by the
+# step's display name, its `run: |` line and its indentation, so a renamed
+# step failed this test before it reached the stub downloader. The script is
+# launched the way its shebang launches it in CI, by a plain `bash <file>`
+# with no options of the caller's, so the errexit, nounset and pipefail the
+# script sets itself are under test rather than supplied by this harness:
+# case 4 exits non-zero, and never exports the root, only while the script's
+# own `set` line holds (a harness that passed `-eo pipefail` here would pass
+# a script that had lost it). The replay runs
 #
 #   - a Bash function `uvx` standing in for `ciel enable`. It appends its argv
 #     to a log, fails its first $STUB_UVX_FAIL_TIMES calls with ciel's exit
@@ -25,9 +32,11 @@
 #   - a scratch $RUNNER_TEMP and $GITHUB_ENV;
 #   - a scratch root holding a copy of flow/tool_versions.sh whose two
 #     RECORDED_PDK_*_SHA256 values are rewritten to the stub files' hashes.
-#     The acceptance direction (right bytes -> step passes -> PDK_ROOT
-#     exported) cannot be reached against the real values, since fabricating
-#     files that hash to them is the one thing sha256 prevents (the limit
+#     The script sources that copy by its path relative to the scratch root,
+#     as it does from the repository root in CI. The acceptance direction
+#     (right bytes -> script passes -> PDK_ROOT exported) cannot be reached
+#     against the real values, since fabricating files that hash to them is
+#     the one thing sha256 prevents (the limit
 #     sim/sdf_port_interconnect/test_pdk_gate.sh documents); the real
 #     sha256sum runs unstubbed.
 #
@@ -51,8 +60,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
-WORKFLOW=".github/workflows/gate-sim.yml"
-STEP_NAME="Fetch pinned sky130_fd_sc_hd models (ciel, throwaway root)"
+FETCH_SCRIPT="$HERE/fetch_pdk_models.sh"
 
 rc_all=0
 ok()  { echo "ok   $1"; }
@@ -68,25 +76,8 @@ if ! T="$(mktemp -d)" || [[ -z "$T" ]]; then
 fi
 trap 'rm -rf "$T"' EXIT
 
-# ---- the step's run block, exactly as the runner would execute it ---------
-# Extract the run block: from the step's `run: |` to the first line dedented
-# below the block-scalar content indentation, with that indentation stripped.
-FETCH_RUN="$T/fetch-step.sh"
-awk -v step="$STEP_NAME" '
-  BEGIN { in_step = 0; in_run = 0; ci = -1 }
-  !in_step && $0 == "      - name: " step { in_step = 1; next }
-  in_step && !in_run && /^        run: \|/ { in_run = 1; next }
-  in_run {
-      if ($0 ~ /^[[:space:]]*$/) { print ""; next }
-      n = match($0, /[^ ]/) - 1
-      if (ci == -1) ci = n
-      if (n < ci) exit
-      print substr($0, ci + 1)
-  }
-' "$REPO/$WORKFLOW" >"$FETCH_RUN"
-if [[ ! -s "$FETCH_RUN" ]] || ! grep -q 'ciel enable' "$FETCH_RUN" \
-    || ! grep -q 'sha256sum -c' "$FETCH_RUN"; then
-    bad "could not extract the fetch step's run block from $WORKFLOW (step renamed or re-shaped?)"
+if [[ ! -f "$FETCH_SCRIPT" ]]; then
+    bad "$FETCH_SCRIPT is missing"
     echo "test_gate_sim_retry: FAIL"
     exit 1
 fi
@@ -98,11 +89,11 @@ REV="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 MODELS="stub sky130_fd_sc_hd cell models"
 PRIMITIVES="stub sky130_fd_sc_hd primitives"
 
-# The Bash process replaying the workflow calls these exported functions.
+# The Bash process replaying the fetch script calls these exported functions.
 # shellcheck disable=SC2317
 uvx() {
     printf '%s\n' "$*" >>"$STUB_CALLS" || return 1
-    # Check the workflow's root and revision before touching the PDK tree.
+    # Check the script's root and revision before touching the PDK tree.
     if [[ $# -ne 11 || "$5" != --pdk-root || "$6" != "$STUB_PDK_ROOT" ||
           "${11}" != "$STUB_PDK_REV" ]]; then
         echo "stub uvx: unexpected PDK root or revision" >&2
@@ -153,7 +144,7 @@ PDK_ROOT_DIR="$T/runner/pdk"
 MODELS_DIR="$PDK_ROOT_DIR/sky130A/libs.ref/sky130_fd_sc_hd/verilog"
 EXPECTED_ARGV="--from ciel==${CIEL_VERSION} ciel enable --pdk-root ${PDK_ROOT_DIR} --pdk-family sky130 -l sky130_fd_sc_hd ${REV}"
 
-# run_step <fail_times> <corrupt-file|->: replay the extracted step against a
+# run_step <fail_times> <corrupt-file|->: replay the fetch script against a
 # fresh scratch runner. Combined output in $T/out, status in RC, the stub
 # uvx argv log in $T/uvx.calls, the stub sleep log in $T/sleep.calls.
 run_step() {
@@ -172,7 +163,7 @@ run_step() {
         STUB_PDK_ROOT="$PDK_ROOT_DIR" STUB_PDK_REV="$REV" \
         STUB_UVX_FAIL_TIMES="$1" STUB_UVX_CORRUPT="$2" \
         STUB_MODELS_BYTES="$MODELS" STUB_PRIMITIVES_BYTES="$PRIMITIVES" \
-        BASH_ENV='' bash --noprofile --norc -eo pipefail "$FETCH_RUN"
+        BASH_ENV='' bash "$FETCH_SCRIPT"   # the shebang's process: no caller options
     ) >"$T/out" 2>&1 || RC=$?
 }
 
