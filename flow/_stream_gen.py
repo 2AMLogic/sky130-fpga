@@ -12,6 +12,7 @@ check stay in the generators.
 Callers put `flow/` on `sys.path` before importing this (they run under
 `python3 -I`). Not a public API beyond `flow/` -- hence the leading underscore.
 """
+# gate-sim trigger demo (#445): comment-only, not for merge.
 import argparse
 import sys
 from pathlib import Path
