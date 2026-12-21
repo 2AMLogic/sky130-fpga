@@ -9,6 +9,14 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #467**: docs: refresh the roadmap to 2026-12-21
+
+### 2026-12-19
+
+- **Issue #413** (closed): Resync installed Loom surfaces 0.20.59 -> 0.20.65: the Judge docs-only fast path is unreachable again (split-sibling skew)
+
 ### 2026-12-17
 
 - **PR #465**: Bump Repo Skills 0.27.8 -> 0.29.20
