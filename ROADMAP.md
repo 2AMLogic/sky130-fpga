@@ -1,161 +1,172 @@
 # Roadmap
 
-sky130-fpga delivers one verified, DRC/LVS-clean, timing-characterized LUT4-class
-logic tile on SkyWater sky130, plus a small demonstration fabric, built with
-klayout-tools and the open yosys + nextpnr + FABulous flow.
+The project scope is one verified, DRC/LVS-clean, timing-characterized LUT4-class
+logic tile on SkyWater sky130, plus a small demonstration fabric (2×2 to 4×4
+tiles), built with klayout-tools and the open yosys + nextpnr + FABulous flow.
+The tile has reached the T1 evidence tier. Delivering the demonstration fabric
+requires a ratified switch matrix, bitstream-level verification of inter-tile
+routing on the grid, and a documented open bitstream format (gaps G5 and G6).
 
-**Status as of 2026-11-14, `main` @ `515714f`.**
+**Status as of 2026-12-21, `main` @ `3a5468ca`.**
 
-[`WORK_PLAN.md`](WORK_PLAN.md) is the generated view of issue labels,
-[`spec/framework-gaps.md`](spec/framework-gaps.md) the narrative for gaps G1 to
-G6, and [`signoff/tier-report.json`](signoff/tier-report.json) the graded
-verdict of record. Where they disagree with this file, they win.
+This file orders the work. [`WORK_PLAN.md`](WORK_PLAN.md) is the generated view
+of issue labels, [`spec/framework-gaps.md`](spec/framework-gaps.md) the
+narrative for gaps G1 to G6, and
+[`signoff/tier-report.json`](signoff/tier-report.json) the graded verdict of
+record. Where they disagree with this file, they win.
 
-This file is unguarded prose. It carries none of the drift markers that
-`flow/check_status_claims.py` enforces, and sits outside that script's `DOCS`
-tuple, so the markered documents (`README.md`, `spec/framework-gaps.md`) win on
-every number they guard — including `t1-met`, `t1-items`, `adr-0004` and
-`corner-count`, which this file restates for narrative continuity only. The
-issue and PR states below are a snapshot of the date above; `WORK_PLAN.md` is
-the live view.
+This file is unguarded prose: it carries none of the drift markers that
+`flow/check_status_claims.py` enforces, so the markered documents (`README.md`,
+`spec/framework-gaps.md`) win on every number they guard. The issue and PR
+states below are a snapshot of the date above.
 
 ## Where it stands
 
 On the README's maturity ladder, the rungs through "tile timing characterized"
-are done for the BEL-only tile, bitstream-level tests exist only as an
-experimental single-tile harness, and the later rungs are not started.
+are done for the BEL-only tile. Bitstream-level tests exist only on
+experimental harnesses, and "demonstration fabric assembled and re-verified"
+and the rungs after it are not started.
 
 T1 evidence tier, graded by `klt signoff` 0.9.1: **10 of 11 items met, 1 not
-applicable, 0 unmet.** Item 7 is `met` since #360, which postdates the
-snapshot above; before it the count was 9 met, 1 not applicable, 1 unmet.
+applicable, 0 unmet**; the grader's verdict is `tier: "T1"`
+([`signoff/tier-report.json`](signoff/tier-report.json)).
 
 | Item | State | Evidence |
 |---|---|---|
-| 1 Design sources, 9 Testbenches shipped, 10 Repo hygiene | met | `signoff/item-{1,9,10}-inventory.json` (PR #237) |
+| 1 Design sources, 9 Testbenches shipped, 10 Repo hygiene | met | `signoff/item-{1,9,10}-inventory.json` |
 | 2 Layout, 3 DRC clean, 4 LVS clean | met | `layout/logic_tile.{gds,drc.json,lvs.json}` |
-| 5 Full corner verification | met | 18 corners, record `20261027-201500-9111a08` (PR #233) |
-| 6 Monte Carlo evidence | not applicable | `signoff/item-6-not-applicable.json` (PR #214) |
-| 7 Post-layout verification | met (since #360) | SDF-annotated `logic_tile` cocotb suite, record `20261121-183351-787c7ca` (#359); partial annotation, BEL-level scope only -- `signoff/README.md` |
-| 8 Characterization report | met | `measurements/characterization-summary.md` |
+| 5 Full corner verification | met | 18 `sky130_fd_sc_hd` corners, binding corner `ss_n40C_1v28` |
+| 6 Monte Carlo evidence | not applicable | `signoff/item-6-not-applicable.json` |
+| 7 Post-layout verification | met (#360) | SDF-annotated `logic_tile` cocotb suite on the as-built netlist, record `20261121-183351-787c7ca` (#358, #359); partial annotation, BEL-level scope only, see [`signoff/README.md`](signoff/README.md) |
+| 8 Characterization report | met | [`measurements/characterization-summary.md`](measurements/characterization-summary.md) |
 | 11 Power delivery (structural) | met | `layout/logic_tile.erc.json` |
 
 Framework gaps: G1 largely closed (FABulous 2.2.0 pinned, nextpnr accepts the
 model). G2 to G4 are closed for the BEL-only tile and *experimental only* for
 the composed tile with the stand-in switch matrix (`layout/experimental/`,
-`measurements/timing-characterization-experimental/`). G5 and G6 are open:
-the harness format is documented (`design/bitstream-format.md`) and exercised,
-the ratified fabric and inter-tile routing are not.
+`measurements/timing-characterization-experimental/`). G5 and G6 are open for
+the ratified fabric.
 
-Two facts changed since the status text in `README.md` and
-`spec/framework-gaps.md` was last written:
+Landed since the previous edition of this file (2026-11-14):
 
-- **The committed layout no longer reproduces.** `flow/layout.sh` under the
-  current klt and OpenROAD gives a physically different placement and routing
-  from the committed klt-0.5.0 layout (45 of 47 logic cells moved, all 137 nets
-  rerouted), which gates #162 and #213: record
-  `measurements/layout-reproducibility/records/20261107-213000-9e83907.md`.
-- **The upstream gap cited for item 7 has closed.**
-  [klayout-tools#2897](https://github.com/2AMLogic/klayout-tools/issues/2897)
-  closed on 2026-10-18. The retry here (record `20261017-sdf-sanitize-d811bcd`,
-  PR #215) had shown that renaming escaped identifiers removes the simulator
-  abort and that two obstacles remain: the layout drift above, and 28
-  `INTERCONNECT` entries sourced from top-level input ports that are not applied.
+- **The three "Now" items closed.** #250 isolated the port-sourced
+  `INTERCONNECT` rejection (record `20261114-sdf-port-interconnect-564db73`),
+  #251 brought the status text current, and #252 measured a re-layout under
+  the pinned `klayout-tools==0.8.0`: DRC, LVS and ERC clean, setup/hold-clean
+  at all 18 corners, binding corner unchanged, SPEF WNS 15.2145 → 15.0971 ns
+  (record
+  [`20261114-043307-515714f`](measurements/layout-reproducibility/records/20261114-043307-515714f.md),
+  an observation; nothing under `layout/` changed).
+- **A one-command RTL-to-simulated-blink demo** on the experimental
+  single-tile harness (`./flow/blinky.sh`, #324), and **a routed cross-tile
+  replay on an experimental 2×2 LOGIC4 fabric** (#355; 96/96 golden-stream
+  checks, ledger [`sim/fabric_bitstream_results.txt`](sim/fabric_bitstream_results.txt)).
+  Both use the stand-in switch matrix and carry no timing or layout claim.
+  A generated cost-per-LUT4 estimate from the experimental composed tile
+  landed too ([`measurements/cost-per-lut.md`](measurements/cost-per-lut.md), #323).
+- **The composed-tile binding path is identified** (#117, record
+  [`20261208-120000-4f6881d`](measurements/timing-characterization-experimental/records/20261208-120000-4f6881d.md)):
+  a `cfg`-input path at 15 of 18 corners; with the 158 `cfg` bits excluded a
+  track-input to track-output datapath binds at every corner.
+- **ADR-0007** records that a small standalone-FPGA configuration is out of
+  scope for now (#325; Proposed).
+- **Upstream SDF release check.** klayout-tools#5002 closed on December 6
+  after klt 0.10.0 passed all three tests at zero delay and with typical SDF
+  on the routed gf180-tmds-tx design.
+  [Upstream release results](https://github.com/2AMLogic/klayout-tools/issues/5002#issuecomment-7453129181)
 
-One change postdates the snapshot above: **T1 item 7 is `met` (#360).**
-#250 isolated the port-sourced `INTERCONNECT`
-rejection (record `20261114-sdf-port-interconnect-564db73`), #358 recovered
-the as-built netlist from the committed DEF and verified it against the
-GDS, and #359 ran the four `logic_tile` checks as a paired cocotb run on
-that netlist -- zero delay and with the committed SDF annotated -- with
-identical passes (record
-`measurements/timing-characterization/records/20261121-183351-787c7ca.md`).
-The annotation is partial (all 215 cell arcs, 63 of 179 interconnects; SDF
-timing checks not modelled by Icarus) and the coverage is the BEL-level
-tile, so `flow/sdf-resim.sh` stays blocked by the layout drift above and
-#213's bitstream-level criterion stays open.
+What is still not true:
+
+- **The committed layout does not reproduce under the current toolchain.**
+  The committed geometry is from klt 0.5.0; a regeneration differs physically
+  (records under `measurements/layout-reproducibility/records/`). The #252
+  record shows a re-layout would be clean, but no decision adopts it.
+- **Item 7's evidence is BEL-level and partially annotated.** All 215 cell
+  arcs and 63 of 179 interconnects apply; Icarus does not model the SDF timing
+  checks, so no setup/hold claim rests on it. Bitstream-level post-layout
+  verification is still missing for this tile. The separate `flow/sdf-resim.sh`
+  run still needs a reproducible layout (#162).
+- **The ratified fabric has never been assembled or verified.** Every
+  bitstream-level result is on the stand-in matrix.
 
 ## Now
 
-1. **Isolate the port-sourced `INTERCONNECT` rejection without place-and-route.**
-   Done when a hand-written minimal netlist + SDF reproducer under `sim/` shows
-   whether Icarus Verilog 13 applies an `INTERCONNECT` delay whose source is a
-   top-level input port, and a record states the cause and whether a tool-side
-   or flow-side remedy exists. Needs only Icarus. Tracked as #250; feeds #213.
-2. **Bring the status text in line with the two facts above.** Done when
-   `README.md`, `spec/framework-gaps.md`, `signoff/README.md`,
-   `measurements/README.md` and `sim/README.md` no longer name
-   klayout-tools#2897 as the open blocker for item 7 and instead name the
-   layout drift and the port-sourced `INTERCONNECT` finding, with
-   `flow/check_status_claims.py` and `./flow/audit-evidence.sh` passing.
-   Tracked as #251.
-3. **Measure the regenerated layout under the pinned `klayout-tools==0.8.0`.**
-   The #245 record used a development build and did not run DRC, LVS, ERC or
-   the STA sweep on the regenerated layout. Done when a successor record under
-   `measurements/layout-reproducibility/records/` reports those four results
-   for the regenerated layout, with nothing under `layout/` changed. Needs a
-   host that can run OpenROAD. Tracked as #252. This is the input to the
-   decision under "Blocked and waiting".
+Nothing is drawable. All six open issues carry `loom:blocked`, and one of them
+(#3) is an auto-maintained digest, not a work item. The work that would move
+the project sits behind the decisions under "Blocked and waiting" and the
+questions at the end of this file.
 
-## Next
+## Next (each is filed and held)
 
-- **Bound `flow/sdf-resim.sh` with `SIM_TIMEOUT_SECONDS`** (#162). Done per the
-  issue's acceptance list. Unblocked once the layout decision below gives the
-  script a geometry it can reproduce.
-- **T1 item 7: SDF-annotated post-route run** (#213). The tier-report half is
-  done: since #360 the report grades item 7 `met` from an envelope with
-  `environment.sdf.annotated: true` (the BEL-level suite above), and no T1
-  item is unmet. What stays open under #213 is its bitstream-level criterion
-  -- an annotated run covering the same bitstream-level test set as the
-  zero-delay leg -- and the `flow/sdf-resim.sh` leg, still blocked by #162
-  and the layout decision.
-- **Composed-tile binding path** (#117). Done when a new record under
-  `measurements/timing-characterization-experimental/records/` names the worst
-  path per corner with the 158 `cfg` bits excluded. The upstream capability
-  has landed; the issue is held until an OpenROAD execution route completes
-  the 18-corner runs.
+- **BEL-pin to track-output delay through the stand-in matrix** (#117). The
+  query is staged and gated on a nominal pilot (#461). What remains is the
+  live 18-corner run, one append-only record under
+  `measurements/timing-characterization-experimental/records/` and the
+  experimental README update. Held for placement on a host that can submit
+  the run (see the issue).
 - **Raw LVS reference netlists** (#216, PR #217). Done when both the as-built
   and routed LVS checks pass on unsanitized reference netlists and
-  `flow/lvs_sanitize_verilog.py` is removed. Held on the same OpenROAD
-  execution route; PR #217 currently conflicts with `main`.
+  `flow/lvs_sanitize_verilog.py` is removed. Both recorded upstream blockers
+  are closed; PR #217 conflicts with `main` and waits on a human decision
+  (rebase and re-run, or release the hold). #254 (remove the stranded
+  `def-unescape` CLI mode) is parked behind #216.
+- **Bound `flow/sdf-resim.sh` with `SIM_TIMEOUT_SECONDS`** (#162). Done per the
+  issue's acceptance list. Unblocked once the layout decision gives the script
+  a geometry it can reproduce.
 
-## Later (each waits on the question it states)
+## Later (each waits on the decision it names)
 
-- **Ratified composed tile (G2 to G4).** Which switch-matrix topology is the
-  fabric's? ADR-0004 is Proposed; the composed-tile layout and timing stay
-  experimental until it is ruled on.
-- **Physical routing pitch (G3 item a).** What pitch does the spec commit to?
-  The observed pitch in `layout/README.md` is an input; no decision record yet.
+- **Ratified composed tile (G2 to G4).** Waits on the switch-matrix topology
+  in ADR-0004; the composed-tile layout and timing stay experimental until it
+  is ruled on.
+- **Physical routing pitch (G3 item a).** The observed pitch in
+  `layout/README.md` is an input; no decision record commits the spec to one.
 - **Bitstream verification of the ratified fabric, including inter-tile
-  routing on the 2×2 demonstration grid (G5).** Depends on ADR-0004 and
-  ADR-0005. Is an experimental 2×2 harness on the stand-in matrix worth
-  building before those are ruled on, or is that fabric growth ahead of the
-  tile?
-- **Bitstream format document for the ratified fabric (G6).** Follows G5.
+  routing on the demonstration grid (G5).** Depends on ADR-0004 and ADR-0005.
+  The experimental 2×2 replay (#355) is the harness to carry over.
+- **Bitstream format document for the ratified fabric (G6).** Follows G5;
+  the harness format is in `design/bitstream-format.md`.
 - **Characterized BEL timing model, propagated-clock and bisected-Fmax
-  analysis (G4).** Which geometry is the one of record (the layout decision)?
+  analysis (G4).** Waits on the layout of record.
 
 ## Blocked and waiting
 
-- **Layout of record: re-layout and re-stamp, or freeze.** The #245 record
-  leaves two choices: regenerate the layout with the current toolchain and
-  re-stamp every dependent report and pin, or keep the klt-0.5.0 geometry as
-  frozen evidence with its toolchain pinned. The ratified timing row in
-  `spec/tile-spec.md` quotes a figure from the committed geometry (ADR-0003),
-  so a re-layout ends in a re-ratification. No issue is filed for it yet.
-- **ADR-0004, ADR-0005, ADR-0006** are Proposed, pending operator ratification.
-- **OpenROAD execution route** for #117 and #216 (see those issues).
-- **PR #63** (dependency update policy) is open with no review label; #3 and
-  #65 are housekeeping holds (#82 closed on 2026-11-14).
-
-Of the 12 open issues, 7 carry `loom:blocked`. The five that do not are the
-three Now items — #250 (`loom:triage`), #251 and #252 (both `loom:curated` and
-estimated) — plus #253 and #255, two code-simplification issues already
-promoted to `loom:issue` and drawable as they stand. The Now items are filed:
-they need execution, not re-filing. `WORK_PLAN.md` is the authority on what is
-drawable at any later date.
+- **Layout of record: re-layout and re-stamp, or freeze.** No issue is filed
+  for it. The ratified timing row in `spec/tile-spec.md` quotes a figure from
+  the committed geometry (ADR-0003), so a re-layout ends in a re-ratification.
+  Gates #162 and the G4 items above.
+- **Scope of #213.** The BEL-level run met T1 item 7 (#359, #360). The issue
+  also asked for the same bitstream-level tests at zero delay and with SDF.
+  A human or Curator must decide whether to close the issue as delivered
+  or keep it open with a narrower scope.
+  [Triage note on #213](https://github.com/2AMLogic/sky130-fpga/issues/213#issuecomment-7682367185)
+- **ADR-0004, ADR-0005, ADR-0006 and ADR-0007** are Proposed, pending operator
+  ratification. ADR-0004 gates everything about the ratified fabric.
+- **PR #217** (see #216 above) and **PR #63** (dependency update policy, open
+  with no review label). PR #446 is a demonstration marked do-not-merge.
 
 ## Not planned
 
 - A production-size FPGA, more tile types, a carry chain in v1, or wider
-  routing: fabric growth before the tile is verified is declined (`CLAUDE.md`).
-- Evidence tiers above T1: the grader reports them as `tier_not_supported`.
+  routing: fabric growth before the tile is verified is declined
+  ([`CLAUDE.md`](CLAUDE.md), [`README.md`](README.md)).
+- A small standalone-FPGA configuration: out of scope for now
+  ([ADR-0007](spec/decisions/0007-standalone-fpga-configuration.md), Proposed),
+  which lists what it waits on.
+- Relaxing the ratified spec to make a result pass ([`CLAUDE.md`](CLAUDE.md)).
+
+## Open direction questions
+
+1. Layout of record: regenerate the tile with the current pinned toolchain and
+   re-stamp every dependent report, pin and the ratified timing row, or keep
+   the klt-0.5.0 geometry as frozen evidence? The #252 record is the input.
+2. ADR-0004 to ADR-0007 are all still Proposed. Which of them are ratified,
+   and in particular which switch-matrix topology is the fabric's (ADR-0004)?
+3. With T1 graded and every open issue blocked, is the next goal the ratified
+   demonstration fabric (G5, G6), or does the canary rest at the verified
+   tile until the two decisions above are made?
+4. PR #217: rebase it and re-run the raw-netlist LVS checks now that both
+   upstream blockers are closed, or release the hold and close #216?
+5. The README's maturity ladder ends in "shuttle seat → measured silicon".
+   Nothing in the repository says whether this canary seeks one. Is it in
+   scope, and what would have to be true first?
