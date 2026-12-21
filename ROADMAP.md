@@ -1,12 +1,11 @@
 # Roadmap
 
-sky130-fpga delivers one verified, DRC/LVS-clean, timing-characterized LUT4-class
+The project scope is one verified, DRC/LVS-clean, timing-characterized LUT4-class
 logic tile on SkyWater sky130, plus a small demonstration fabric (2×2 to 4×4
 tiles), built with klayout-tools and the open yosys + nextpnr + FABulous flow.
-The tile is graded at the T1 evidence tier; what the project is driving toward
-next is the ratified fabric: a ruled-on switch matrix, inter-tile routing
-verified at bitstream level on the demonstration grid, and a documented open
-bitstream format for it (gaps G5 and G6).
+The tile has reached the T1 evidence tier. Delivering the demonstration fabric
+requires a ratified switch matrix, bitstream-level verification of inter-tile
+routing on the grid, and a documented open bitstream format (gaps G5 and G6).
 
 **Status as of 2026-12-21, `main` @ `3a5468ca`.**
 
@@ -71,6 +70,10 @@ Landed since the previous edition of this file (2026-11-14):
   track-input to track-output datapath binds at every corner.
 - **ADR-0007** records that a small standalone-FPGA configuration is out of
   scope for now (#325; Proposed).
+- **Upstream SDF release check.** klayout-tools#5002 closed on December 6
+  after klt 0.10.0 passed all three tests at zero delay and with typical SDF
+  on the routed gf180-tmds-tx design.
+  [Upstream release results](https://github.com/2AMLogic/klayout-tools/issues/5002#issuecomment-7453129181)
 
 What is still not true:
 
@@ -80,8 +83,9 @@ What is still not true:
   record shows a re-layout would be clean, but no decision adopts it.
 - **Item 7's evidence is BEL-level and partially annotated.** All 215 cell
   arcs and 63 of 179 interconnects apply; Icarus does not model the SDF timing
-  checks, so no setup/hold claim rests on it. #213's bitstream-level criterion
-  and the `flow/sdf-resim.sh` leg stay open.
+  checks, so no setup/hold claim rests on it. Bitstream-level post-layout
+  verification is still missing for this tile. The separate `flow/sdf-resim.sh`
+  run still needs a reproducible layout (#162).
 - **The ratified fabric has never been assembled or verified.** Every
   bitstream-level result is on the stand-in matrix.
 
@@ -109,9 +113,6 @@ questions at the end of this file.
 - **Bound `flow/sdf-resim.sh` with `SIM_TIMEOUT_SECONDS`** (#162). Done per the
   issue's acceptance list. Unblocked once the layout decision gives the script
   a geometry it can reproduce.
-- **T1 item 7, remaining half** (#213). The tier-report half is done. Open:
-  an annotated run covering the same bitstream-level test set as the
-  zero-delay leg, and the `flow/sdf-resim.sh` leg (behind #162).
 
 ## Later (each waits on the decision it names)
 
@@ -133,13 +134,14 @@ questions at the end of this file.
 - **Layout of record: re-layout and re-stamp, or freeze.** No issue is filed
   for it. The ratified timing row in `spec/tile-spec.md` quotes a figure from
   the committed geometry (ADR-0003), so a re-layout ends in a re-ratification.
-  Gates #162, the rest of #213 and the G4 items above.
+  Gates #162 and the G4 items above.
+- **Scope of #213.** The BEL-level run met T1 item 7 (#359, #360). The issue
+  also asked for the same bitstream-level tests at zero delay and with SDF.
+  A human or Curator must decide whether to close the issue as delivered
+  or keep it open with a narrower scope.
+  [Triage note on #213](https://github.com/2AMLogic/sky130-fpga/issues/213#issuecomment-7682367185)
 - **ADR-0004, ADR-0005, ADR-0006 and ADR-0007** are Proposed, pending operator
   ratification. ADR-0004 gates everything about the ratified fabric.
-- **Port-sourced `INTERCONNECT` annotation.**
-  [`spec/framework-gaps.md`](spec/framework-gaps.md) names the upstream defect
-  as open,
-  [klayout-tools#5002](https://github.com/2AMLogic/klayout-tools/issues/5002).
 - **PR #217** (see #216 above) and **PR #63** (dependency update policy, open
   with no review label). PR #446 is a demonstration marked do-not-merge.
 
