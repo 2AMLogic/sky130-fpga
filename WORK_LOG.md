@@ -9,6 +9,12 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #472**: fix(flow): pin librelane beside the FABulous venv install
+- **PR #469**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **Issue #471** (closed): FABulous 2.2.0 fails on a fresh install: librelane is unpinned, and 3.1.0 dropped librelane.steps.common_variables
+
 ### 2026-12-21
 
 - **PR #467**: docs: refresh the roadmap to 2026-12-21
