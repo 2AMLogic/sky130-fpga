@@ -10,8 +10,10 @@
 # verify before use), a refetch that fails verification (abort, tree kept),
 # re-extraction from a cached archive without a refetch, and the yosys /
 # nextpnr version guard. Stub uv and bitstream.sh also exercise FABulous
-# installation and the prerequisite runner used by the experiment drivers.
-# Model, synthesis, snapshot and bitstream checks use local stub tools.
+# installation (the librelane pin beside it, the reuse and rebuild decisions
+# and both post-install version guards; issue #471) and the prerequisite
+# runner used by the experiment drivers. Model, synthesis, snapshot and
+# bitstream checks use local stub tools.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The fixture runs its own executables. Use the flow scratch tree by default
@@ -195,7 +197,13 @@ expect "version guard: no fetch (reuse path first)" 0 "$(wc -l <"$LOG")"
 grep -q "toolchain version mismatch" <<<"$out"
 expect "version guard: mismatch message" 0 "$?"
 
-# --- FABulous install, reuse, stale environment and post-install version guard
+# --- FABulous install, reuse, stale environment and post-install version
+# --- guards (issue #471: the librelane pin beside FABulous). The stub uv
+# --- writes the fake venv the way the real one is used: `pip install` takes
+# --- the FABulous and the librelane pins, and records both so the test can
+# --- read what the installer asked for; the fake python answers only the
+# --- installer's librelane version query, with FAB_STUB_LIBRELANE (default:
+# --- the pin it was handed).
 export FAB_BUILD="$T/fab build"
 cat >"$STUBS/uv" <<'S'
 #!/usr/bin/env bash
@@ -206,40 +214,65 @@ echo "$1" >>"$FAB_BUILD/uv.calls"
 case "$1" in
     venv)
         [[ $# == 5 && $2 == --clear && $3 == --python && $4 == python3 && $5 == "$venv" ]]
-        mkdir -p "$venv/bin"
+        rm -rf "$venv"; mkdir -p "$venv/bin"
         ;;
     pip)
-        [[ $# == 5 && $2 == install && $3 == --python && $4 == "$venv/bin/python" && $5 == fabulous-fpga==* ]]
+        [[ $# == 6 && $2 == install && $3 == --python && $4 == "$venv/bin/python" \
+            && $5 == fabulous-fpga==* && $6 == librelane==* ]]
+        printf '%s\n' "$5" "$6" >>"$FAB_BUILD/uv.pip"
         printf '#!/bin/sh\n[ "$1" = --version ] && echo "FABulous CLI %s"\n' \
             "${FAB_STUB_VERSION:-${5#fabulous-fpga==}}" >"$venv/bin/FABulous"
-        chmod +x "$venv/bin/FABulous"
+        cat >"$venv/bin/python" <<P
+#!/usr/bin/env bash
+[[ \$1 == -c && \$2 == *'m.version("librelane")'* ]] && echo "${FAB_STUB_LIBRELANE:-${6#librelane==}}"
+P
+        chmod +x "$venv/bin/FABulous" "$venv/bin/python"
         ;;
     *) exit 2 ;;
 esac
 S
 chmod +x "$STUBS/uv"
-run_fab_install() (
+run_fab_install() (  # run_fab_install <FABulous pin> <librelane pin>
     set -euo pipefail
     # shellcheck source=flow/install_oss_cad_suite.sh
     source "$HERE/install_oss_cad_suite.sh"
-    RECORDED_FABULOUS_VERSION="$1" install_fabulous_venv "$FAB_BUILD"
+    RECORDED_FABULOUS_VERSION="$1" RECORDED_LIBRELANE_VERSION="$2" install_fabulous_venv "$FAB_BUILD"
     declare -p VENV FAB_VENV_BUILT
 )
-out="$(run_fab_install 1.0)"; rc=$?
+fab_librelane() { "$FAB_BUILD/fab-venv/bin/python" -c 'm.version("librelane")'; }
+out="$(run_fab_install 1.0 9.8)"; rc=$?
 expect "FABulous fresh install" 0 "$rc"
-expect "FABulous install banner" "=== FABulous FABulous CLI 1.0 (pinned 1.0) ===" "$(head -1 <<<"$out")"
+expect "FABulous install banner" \
+    "=== FABulous FABulous CLI 1.0 (pinned 1.0), librelane 9.8 (pinned 9.8) ===" "$(head -1 <<<"$out")"
 expect "FABulous venv path" "$FAB_BUILD/fab-venv" "$(val VENV "$out")"
 expect "FABulous install flag" 1 "$(val FAB_VENV_BUILT "$out")"
-out="$(run_fab_install 1.0)"; rc=$?
-expect "FABulous matching pin" 0 "$rc"
+expect "FABulous install pins librelane beside FABulous" $'fabulous-fpga==1.0\nlibrelane==9.8' "$(cat "$FAB_BUILD/uv.pip")"
+expect "FABulous venv reports the installed librelane" 9.8 "$(fab_librelane)"
+out="$(run_fab_install 1.0 9.8)"; rc=$?
+expect "FABulous matching pins" 0 "$rc"
 expect "FABulous reuse flag" 0 "$(val FAB_VENV_BUILT "$out")"
 expect "FABulous reuse skips uv" $'venv\npip' "$(cat "$FAB_BUILD/uv.calls")"
-out="$(run_fab_install 2.0)"; rc=$?
+out="$(run_fab_install 1.0 9.9)"; rc=$?
+expect "FABulous changed librelane pin" 0 "$rc"
+expect "FABulous matching CLI, other librelane: rebuilt" 1 "$(val FAB_VENV_BUILT "$out")"
+expect "FABulous matching CLI, other librelane: uv ran again" $'venv\npip\nvenv\npip' "$(cat "$FAB_BUILD/uv.calls")"
+expect "FABulous librelane after rebuild" 9.9 "$(fab_librelane)"
+expect "FABulous banner after rebuild" \
+    "=== FABulous FABulous CLI 1.0 (pinned 1.0), librelane 9.9 (pinned 9.9) ===" "$(head -1 <<<"$out")"
+rm -f "$FAB_BUILD/fab-venv/bin/python"
+out="$(run_fab_install 1.0 9.9)"; rc=$?
+expect "FABulous unreadable librelane: rebuilt" 1 "$(val FAB_VENV_BUILT "$out")"
+rm -f "$FAB_BUILD/fab-venv/bin/FABulous"
+out="$(FAB_STUB_LIBRELANE=3.1.0 run_fab_install 1.0 9.9 2>&1)"; rc=$?
+expect "FABulous rejects other librelane after install" 1 "$rc"
+grep -Fq "librelane version mismatch: expected '9.9', got '3.1.0'" <<<"$out"
+expect "FABulous librelane mismatch names both versions" 0 "$?"
+out="$(run_fab_install 2.0 9.9)"; rc=$?
 expect "FABulous changed pin" 0 "$rc"
 expect "FABulous rebuild flag" 1 "$(val FAB_VENV_BUILT "$out")"
 expect "FABulous version after rebuild" "FABulous CLI 2.0" "$("$FAB_BUILD/fab-venv/bin/FABulous" --version)"
 rm -f "$FAB_BUILD/fab-venv/bin/FABulous"
-out="$(FAB_STUB_VERSION=wrong run_fab_install 2.0 2>&1)"; rc=$?
+out="$(FAB_STUB_VERSION=wrong run_fab_install 2.0 9.9 2>&1)"; rc=$?
 expect "FABulous rejects wrong version after install" 1 "$rc"
 grep -Fq 'wrong' <<<"$out"
 expect "FABulous mismatch reports installed version" 0 "$?"

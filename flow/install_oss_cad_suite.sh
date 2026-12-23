@@ -54,26 +54,45 @@ install_oss_cad_suite() {
         echo "toolchain version mismatch" >&2; exit 1; }
 }
 
+# fabulous_venv_librelane: the librelane version installed in $VENV. Exit
+# status 1 when it cannot be read (no python, or librelane absent).
+fabulous_venv_librelane() {
+    [[ -x "$VENV/bin/python" ]] || return 1
+    "$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("librelane"))' 2>/dev/null
+}
+
 # install_fabulous_venv [build_dir] sets VENV and FAB_VENV_BUILT (1 on rebuild).
+# FABulous's own pin does not reach librelane, which it imports a module that
+# librelane 3.1.0 removed (issue #471), so RECORDED_LIBRELANE_VERSION is
+# installed beside it -- a dependency FABulous already declares, so the
+# install only narrows the resolution -- and a venv is reused only while both
+# pins match.
 install_fabulous_venv() {
-    local build="${1:-$OPEN_FLOW_DIR/build}" version expected="FABulous CLI $RECORDED_FABULOUS_VERSION"
+    local build="${1:-$OPEN_FLOW_DIR/build}" version="" librelane=""
+    local expected="FABulous CLI $RECORDED_FABULOUS_VERSION"
     VENV="$build/fab-venv"
     mkdir -p "$build" || return 1
     FAB_VENV_BUILT=0
     if [[ ! -x "$VENV/bin/FABulous" ]] ||
-       ! version="$("$VENV/bin/FABulous" --version)" || [[ "$version" != "$expected" ]]; then
+       ! version="$("$VENV/bin/FABulous" --version)" || [[ "$version" != "$expected" ]] ||
+       ! librelane="$(fabulous_venv_librelane)" || [[ "$librelane" != "$RECORDED_LIBRELANE_VERSION" ]]; then
         UV_CACHE_DIR="$build/uv-cache" uv venv --clear --python python3 "$VENV" || return 1
         UV_CACHE_DIR="$build/uv-cache" uv pip install --python "$VENV/bin/python" \
-            "fabulous-fpga==$RECORDED_FABULOUS_VERSION" || return 1
+            "fabulous-fpga==$RECORDED_FABULOUS_VERSION" "librelane==$RECORDED_LIBRELANE_VERSION" || return 1
         version="$("$VENV/bin/FABulous" --version)" || return 1
         if [[ "$version" != "$expected" ]]; then
             echo "FABulous version mismatch: expected '$expected', got '$version'" >&2
             return 1
         fi
+        librelane="$(fabulous_venv_librelane)" || librelane=""
+        if [[ "$librelane" != "$RECORDED_LIBRELANE_VERSION" ]]; then
+            echo "librelane version mismatch: expected '$RECORDED_LIBRELANE_VERSION', got '${librelane:-unknown}'" >&2
+            return 1
+        fi
         # shellcheck disable=SC2034  # returned to the caller, like OSS_FETCHED
         FAB_VENV_BUILT=1
     fi
-    echo "=== FABulous $version (pinned $RECORDED_FABULOUS_VERSION) ==="
+    echo "=== FABulous $version (pinned $RECORDED_FABULOUS_VERSION), librelane $librelane (pinned $RECORDED_LIBRELANE_VERSION) ==="
 }
 
 # run_bitstream_prereq <label> <log_name> [build_dir]
