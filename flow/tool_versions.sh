@@ -328,12 +328,30 @@ resolve_icarus13() {
 # with a re-run of `flow/fabulous.sh --update-log` and design/README.md.
 RECORDED_FABULOUS_VERSION="2.2.0"
 
+# librelane the pinned FABulous release runs with. FABulous's own pin does
+# not reach its dependencies: `fabulous-fpga==2.2.0` requires
+# `librelane>=3.0.0` with no upper bound, so an install of that pin alone
+# resolves librelane to whatever is newest on PyPI. librelane 3.1.0
+# (published 2026-12-23T17:29:51Z) dropped `librelane.steps.common_variables`,
+# which FABulous 2.2.0 imports at load (fabric_macro_flow.py), so from then
+# on every fresh flow/build/fab-venv failed at `FABulous --version` with
+# ModuleNotFoundError, whatever the change under test (issue #471). 3.0.20
+# (2026-12-23T14:25:08Z) is the last 3.0.x release and still carries the
+# module. install_fabulous_venv (flow/install_oss_cad_suite.sh) installs it
+# beside the FABulous pin, rebuilds a venv that holds another librelane even
+# while `FABulous --version` still matches, fails a rebuild that ends with
+# another, and prints the installed version beside this pin. Bump together
+# with RECORDED_FABULOUS_VERSION and a re-run of `flow/fabulous.sh
+# --update-log` and design/README.md.
+RECORDED_LIBRELANE_VERSION="3.0.20"
+
 # uv that resolves FABulous's transitive dependencies into flow/build/fab-venv.
 # Pinned so CI (.github/workflows/fabulous-nextpnr.yml installs exactly this
 # into a runner-local venv) uses the same resolver as the host that produced
-# design/fabulous/generator.log. Transitive package versions are still
-# resolved at install time, so that log can drift; a pinned lockfile is out
-# of scope here.
+# design/fabulous/generator.log. librelane is pinned too
+# (RECORDED_LIBRELANE_VERSION above, issue #471); every other transitive
+# package version is still resolved at install time, so that log can
+# drift; a pinned lockfile is out of scope here.
 RECORDED_UV_VERSION="0.12.1"
 
 # yosys + nextpnr-generic (FABulous `fabulous` viaduct uarch) used by
