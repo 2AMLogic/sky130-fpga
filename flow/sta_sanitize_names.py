@@ -62,21 +62,21 @@ mapped to the same rewritten name the rewrite would merge two nets, so this
 script exits non-zero rather than emit a silently-wrong file.
 
 Usage:
-    sta_sanitize_names.py def-unescape <in.def> <out.def>
     sta_sanitize_names.py def-connections <in.def> <out.def>
     sta_sanitize_names.py def-sanitize <in.def> <out.def>
     sta_sanitize_names.py def-sanitize-hier <in.def> <out.def>   (issue #113)
     sta_sanitize_names.py spef-sanitize <in.spef> <out.spef>
 
-`def-unescape` removes the DEF's Verilog backslash escapes but keeps the
-names otherwise intact -- that is the form `klt extract
---def-net-connections` needs in order to match the extraction's own net
-names (gap 1 above) on klt builds before klayout-tools#2145; since that
-rewrite (klt >= 0.6.0) `flow/sta-sweep.sh` uses `def-connections` instead,
-which additionally spells dotted NETS record names the way the extractor now
-does (klayout-tools#2903, issue #68). `def-sanitize` produces the `/`- and `.`-free form
-`klt sta` needs (gap 2). `spef-sanitize` applies the identical mapping to
-the SPEF emitted from the unescaped DEF.
+`def-connections` starts from the module-internal `def_unescape()` helper,
+which removes the DEF's Verilog backslash escapes but keeps the names
+otherwise intact -- that is the form `klt extract --def-net-connections`
+needed in order to match the extraction's own net names (gap 1 above) on
+klt builds before klayout-tools#2145. Since that rewrite (klt >= 0.6.0)
+`flow/sta-sweep.sh` uses `def-connections`, which additionally spells
+dotted NETS record names the way the extractor now does
+(klayout-tools#2903, issue #68). `def-sanitize` produces the `/`- and
+`.`-free form `klt sta` needs (gap 2). `spef-sanitize` applies the
+identical mapping to the SPEF emitted from the unescaped DEF.
 """
 
 import sys
@@ -138,7 +138,7 @@ def def_unescape(text: str) -> str:
 
 
 def def_connections(text: str) -> str:
-    """`def-unescape`, plus `.` -> `_` in every `NETS`-section net *record
+    """`def_unescape()`, plus `.` -> `_` in every `NETS`-section net *record
     name* (never in an instance name, a pin name, or any other section).
 
     Why (issue #68): since klayout-tools#2145, `klt extract` renames every
@@ -289,7 +289,6 @@ def spef_sanitize(text: str) -> str:
 
 
 _MODES = {
-    "def-unescape": def_unescape,
     "def-connections": def_connections,
     "def-sanitize": def_sanitize,
     "def-sanitize-hier": def_sanitize_hier,

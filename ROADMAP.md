@@ -107,8 +107,7 @@ questions at the end of this file.
 - **Raw LVS reference netlists** (#216, PR #217). Both the as-built and routed
   LVS checks pass on unsanitized reference netlists and the LVS rename script
   is removed ([ADR-0008](spec/decisions/0008-lvs-reports-pdk-revision.md)).
-  Done when PR #217 merges. #254 (remove the stranded `def-unescape` CLI mode)
-  is parked behind #216.
+  Done when PR #217 merges.
 - **Bound `flow/sdf-resim.sh` with `SIM_TIMEOUT_SECONDS`** (#162). Done per the
   issue's acceptance list. Unblocked once the layout decision gives the script
   a geometry it can reproduce.

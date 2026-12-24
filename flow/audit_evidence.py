@@ -83,7 +83,22 @@ from pathlib import Path
 # append-only, so a harness edit made after a record was written can never be
 # fixed by rewriting the record -- it is accounted for here instead, and only
 # after confirming the change cannot move the record's numbers.
+#
+# A value is either the reason (allows any later content of that path) or
+# {"reviewed_hash": "sha256:<hex>", "reason": ...}, which allows only the
+# reviewed bytes, so the next edit to the file FAILs again.
 ALLOWED_INPUT_DRIFT = {
+    ("20261027-201500-9111a08", "flow/sta_sanitize_names.py"): {
+        "reviewed_hash": "sha256:00f9717f93537e6d7961c6ef7cc02f784eabb1b7126e1e5d2f56e295ed032a2c",
+        "reason": (
+            "04cda13 (PR #475, issue #254) removed the caller-less `def-unescape` "
+            "CLI mode and updated docstrings; def_unescape() and the other modes "
+            "are unchanged. Against base f3de42e4, def-connections, def-sanitize "
+            "and def-sanitize-hier on layout/logic_tile.def and spef-sanitize on "
+            "the committed logic_tile.spef give byte-identical output, and "
+            "def-sanitize still yields the record's 6e1bb79d... analysed DEF."
+        ),
+    },
     ("20261027-201500-9111a08", "flow/sta-sweep.sh"): (
         "Two reviewed harness edits, neither able to move this record's "
         "numbers. db5c038 (PR #279, issue #265) replaced the three inline "
@@ -693,6 +708,9 @@ class Audit:
 
         successor = self.superseded_by.get(record_id)
         allowance = ALLOWED_INPUT_DRIFT.get((record_id, path))
+        if isinstance(allowance, dict):
+            reviewed = allowance.get("reviewed_hash")
+            allowance = allowance.get("reason") if actual == reviewed else None
         if successor:
             self.note(
                 f"{record_id}: {path} drifted from its pinned hash "
