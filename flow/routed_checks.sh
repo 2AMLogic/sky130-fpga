@@ -18,7 +18,7 @@
 #   DRC  klt drc  (same deck/flags as flow/drc.sh)         -> .drc.json
 #   LVS  klt extract + klt lvs against the committed as-built netlist
 #        layout/experimental/logic_tile_routed.v, same pipeline as
-#        flow/lvs.sh (flow/sdf_sanitize_names.py lvs, lvs_declared_pins.py,
+#        flow/lvs.sh (lvs_declared_pins.py,
 #        abstract non-filler sky130_fd_sc_hd cells)         -> .lvs.json
 #   ERC  klt erc with the existing flow/erc_supply_spec.json -> .erc.json
 #   pitch flow/routed_pitch.py on the committed DEF + par.json -> .pitch.json
@@ -63,7 +63,9 @@ case "${1:-}" in
     *) echo "usage: $0 [--update]" >&2; exit 1 ;;
 esac
 
-command -v klt >/dev/null 2>&1 || { echo "error: klt not found on PATH" >&2; exit 1; }
+# shellcheck source=./report_check.sh
+source "$SCRIPT_DIR/report_check.sh"
+require_klt
 for f in "$GDS" "$NETLIST" "$DEF" "$PAR" "$SPEC"; do
     [[ -f "$f" ]] || { echo "error: missing input $f -- run flow/layout_routed.sh --update" >&2; exit 1; }
 done
@@ -78,7 +80,6 @@ print_pdk_version_banner "$PDK_VARIANT"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
-sha() { python3 -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$1"; }
 
 # --- DRC ------------------------------------------------------------------
 echo "=== klt drc ${TOP}.gds (deck: sky130; experimental observation) ==="
@@ -90,7 +91,8 @@ python3 "$SCRIPT_DIR/drc_report_trim.py" "$BUILD_DIR/drc.raw" "$BUILD_DIR/${TOP}
 
 # --- LVS ------------------------------------------------------------------
 echo "=== klt extract + klt lvs ${TOP} (committed as-built netlist; experimental observation) ==="
-python3 "$SCRIPT_DIR/sdf_sanitize_names.py" lvs "$NETLIST" "$BUILD_DIR/${TOP}.sanitized.v"
+# The committed netlist is the reference, unmodified (issue #216).
+cp "$NETLIST" "$BUILD_DIR/${TOP}.reference.v"
 DECLARED_PINS="$(python3 "$SCRIPT_DIR/lvs_declared_pins.py" "$NETLIST")"
 klt extract "$GDS" --deck sky130 \
     --abstract-cells "${STD_CELL_LIBRARY}__[!f]*" --def-net-names \
@@ -103,7 +105,7 @@ cat > "$BUILD_DIR/lvs_request.json" <<EOF
   "engine": "klayout",
   "layout": { "netlist": "${TOP}.gate.spice", "top": "${TOP}" },
   "reference": {
-    "netlist": "${TOP}.sanitized.v",
+    "netlist": "${TOP}.reference.v",
     "top": "${TOP}",
     "form": "gate-level-verilog",
     "library": "${STD_CELL_LIBRARY}"
@@ -116,7 +118,12 @@ klt lvs "$BUILD_DIR/lvs_request.json" --format json > "$BUILD_DIR/lvs.raw" || tr
 python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$BUILD_DIR/lvs.raw" \
     || { echo "error: klt lvs produced no JSON report" >&2; exit 1; }
 RTL_HASH="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['provenance']['input']['content_hash'])" "$PAR")"
-python3 "$SCRIPT_DIR/lvs_report_trim.py" "$BUILD_DIR/lvs.raw" "sha256:$(sha "$GDS")" "$RTL_HASH" \
+# sha256_of goes through an assignment on purpose: in argument position a
+# command substitution's failure never reaches set -e, so a failed hash
+# would hand the trim scripts an empty digest and the driver would continue
+# (issue #296).
+GDS_SHA="$(sha256_of "$GDS")"
+python3 "$SCRIPT_DIR/lvs_report_trim.py" "$BUILD_DIR/lvs.raw" "$GDS_SHA" "$RTL_HASH" \
     "$BUILD_DIR/${TOP}.lvs.json"
 
 # --- ERC ------------------------------------------------------------------
@@ -125,7 +132,8 @@ echo "=== klt erc ${TOP}.gds (spec: flow/erc_supply_spec.json; experimental obse
     --top "$TOP" --pdk sky130 --format json ) > "$BUILD_DIR/erc.raw" 2>"$BUILD_DIR/erc.err" || true
 python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$BUILD_DIR/erc.raw" \
     || { echo "error: klt erc produced no JSON report (see $BUILD_DIR/erc.err)" >&2; exit 1; }
-python3 "$SCRIPT_DIR/erc_report_trim.py" "$BUILD_DIR/erc.raw" "sha256:$(sha "$GDS")" "sha256:$(sha "$SPEC")" \
+SPEC_SHA="$(sha256_of "$SPEC")"
+python3 "$SCRIPT_DIR/erc_report_trim.py" "$BUILD_DIR/erc.raw" "$GDS_SHA" "$SPEC_SHA" \
     "$(klt --version | awk '{print $2}')" "$BUILD_DIR/${TOP}.erc.json"
 
 # --- routing pitch / utilization measurement ------------------------------

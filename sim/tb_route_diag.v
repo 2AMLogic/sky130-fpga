@@ -31,179 +31,19 @@
 
 module tb_route_diag;
 
-    reg          clk = 1'b0;
-    reg  [157:0] cfg = 158'b0;
-    reg  [15:0]  tin = 16'b0;   // tin[4*dir + idx], dir: 0=N 1=E 2=S 3=W
-    wire [15:0]  tout;
+    // DUT hookup shared with the corpus bench and the other diagnostic
+    // benches (sim/tile_dut.vh, issue #384)
+    `include "tile_dut.vh"
 
-`ifdef GEN_TILE
-    reg  [31:0] FrameData   = 32'b0;
-    reg  [19:0] FrameStrobe = 20'b0;
-    wire [31:0] FrameData_O;
-    wire [19:0] FrameStrobe_O;
-    wire        UserCLKo;
-    LOGIC4 dut (
-        .N1END(tin[3:0]),   .E1END(tin[7:4]),   .S1END(tin[11:8]),  .W1END(tin[15:12]),
-        .N1BEG(tout[3:0]),  .E1BEG(tout[7:4]),  .S1BEG(tout[11:8]), .W1BEG(tout[15:12]),
-        .UserCLK(clk), .UserCLKo(UserCLKo),
-        .FrameData(FrameData), .FrameData_O(FrameData_O),
-        .FrameStrobe(FrameStrobe), .FrameStrobe_O(FrameStrobe_O)
-    );
-`else
-    logic_tile_routed dut (
-        .clk(clk), .cfg(cfg),
-        .n_in(tin[3:0]),  .e_in(tin[7:4]),  .s_in(tin[11:8]),  .w_in(tin[15:12]),
-        .n_out(tout[3:0]), .e_out(tout[7:4]), .s_out(tout[11:8]), .w_out(tout[15:12])
-    );
-`endif
+    // bitstream loader shared with the other generated-tile diagnostic benches
+    // (sim/bitstream_load.vh); TB_NAME prefixes the FAIL strings in the include,
+    // and WIRING_OUT says this suite's manifest carries OUT rows only (an IN row
+    // is rejected, as by the bench's former private reader)
+    `define TB_NAME "tb_route_diag"
+    `define WIRING_OUT
+    `include "bitstream_load.vh"
 
-    localparam CFG_N = 158;
-    localparam FBITS = 32, NFR = 20, SELW = 5, DESYNC_BIT = 20;
-    localparam [159:0] SYNC = 160'h00AAFF01000000010000000000000000FAB0FAB1;
     localparam NENV = 6;
-
-    reg [8*256-1:0] f_dir, f_list, f_wire, f_map, f_bin;
-    integer fd, grid_cols, grid_rows, lx, ly;
-    integer out_track [0:3];
-    integer cb_pos [0:CFG_N-1];
-    reg [31:0] logic_frame [0:NFR-1];
-    reg        seen_frame  [0:(8*NFR)-1];
-    reg        load_ok;
-    reg [8*80-1:0] reject_reason;
-    integer n_frame_writes = 0;
-
-    // -------------------------------------------------------------- readers
-    task read_map;
-        integer i, cb, pos, r;
-        begin
-            for (i = 0; i < CFG_N; i = i + 1) cb_pos[i] = -1;
-            fd = $fopen(f_map, "r");
-            if (fd == 0) begin $display("FAIL: tb_route_diag: cannot open map"); $finish; end
-            r = $fscanf(fd, "%d %d", cb, pos);
-            while (r == 2) begin
-                cb_pos[cb] = pos;
-                r = $fscanf(fd, "%d %d", cb, pos);
-            end
-            $fclose(fd);
-            for (i = 0; i < CFG_N; i = i + 1)
-                if (cb_pos[i] < 0) begin $display("FAIL: tb_route_diag: map misses cfg bit %0d", i); $finish; end
-        end
-    endtask
-
-    task read_wiring;
-        reg [8*8-1:0] kw, nm;
-        integer a, d, k, r, ok_all, end_seen, i, b;
-        begin
-            for (i = 0; i < 4; i = i + 1) out_track[i] = -1;
-            ok_all = 1; end_seen = 0; grid_cols = 0; grid_rows = 0; lx = -1; ly = -1;
-            fd = $fopen(f_wire, "r");
-            if (fd == 0) begin $display("FAIL: tb_route_diag: cannot open wiring"); $finish; end
-            r = $fscanf(fd, "%s", kw);
-            while (r == 1 && !end_seen) begin
-                if (kw == "GRID") r = $fscanf(fd, "%d %d", grid_cols, grid_rows);
-                else if (kw == "TILE") r = $fscanf(fd, "%d %d", lx, ly);
-                else if (kw == "OUT") begin
-                    r = $fscanf(fd, "%s %d %d", nm, d, k);
-                    b = (nm == "A") ? 0 : (nm == "B") ? 1 : (nm == "C") ? 2 : (nm == "D") ? 3 : -1;
-                    if (b < 0 || out_track[b] != -1) ok_all = 0; else out_track[b] = 4*d + k;
-                end else if (kw == "END") end_seen = 1;
-                else ok_all = 0;
-                if (!end_seen) r = $fscanf(fd, "%s", kw);
-            end
-            $fclose(fd);
-            for (i = 0; i < 4; i = i + 1) if (out_track[i] < 0) ok_all = 0;
-            if (!ok_all || !end_seen || grid_cols < 1 || grid_rows < 3) begin
-                $display("FAIL: tb_route_diag: bad wiring manifest"); $finish;
-            end
-        end
-    endtask
-
-    // ---------------------------------------------------------------- loader
-    task rd_word(output [31:0] w, output ok);
-        integer i, b;
-        begin
-            w = 0; ok = 1'b1;
-            for (i = 0; i < FBITS/8; i = i + 1) begin
-                b = $fgetc(fd);
-                if (b < 0) ok = 1'b0; else w = {w[23:0], b[7:0]};
-            end
-        end
-    endtask
-
-    task reject(input [8*80-1:0] why);
-        begin if (load_ok) reject_reason = why; load_ok = 1'b0; end
-    endtask
-
-    // one legal frame write into the generated tile (no-op for the repository composition)
-    task write_frame(input integer fr, input [31:0] data);
-        begin
-`ifdef GEN_TILE
-            FrameData = data; #1;
-            FrameStrobe = 20'b0; FrameStrobe[fr] = 1'b1; #1;
-            FrameStrobe = 20'b0; #1;
-            FrameData = ~data ^ 32'h5a5a_a5a5; #1;
-            n_frame_writes = n_frame_writes + 1;
-`endif
-        end
-    endtask
-
-    task load_bitstream;
-        reg [31:0] w, fw;
-        reg ok;
-        integer i, b, col, frame, nframes, order, pop, done;
-        reg [159:0] hdr;
-        begin
-            load_ok = 1'b1; reject_reason = "";
-            for (i = 0; i < NFR; i = i + 1) logic_frame[i] = 32'b0;
-            for (i = 0; i < 8*NFR; i = i + 1) seen_frame[i] = 1'b0;
-            fd = $fopen(f_bin, "rb");
-            if (fd == 0) begin reject("cannot open bitstream"); disable load_bitstream; end
-            hdr = 0;
-            for (i = 0; i < 20; i = i + 1) begin
-                b = $fgetc(fd);
-                if (b < 0) begin reject("truncated sync header"); i = 99; end
-                else hdr = {hdr[151:0], b[7:0]};
-            end
-            if (load_ok && hdr !== SYNC) reject("bad sync header");
-            nframes = 0; done = 0;
-            while (load_ok && !done) begin
-                rd_word(w, ok);
-                if (!ok) reject("truncated: no desync word");
-                else if (w[DESYNC_BIT] && w[FBITS-1:FBITS-SELW] == 0 && w[NFR-1:0] == 0) begin
-                    if (w !== (32'b1 << DESYNC_BIT)) reject("malformed desync word");
-                    done = 1;
-                end else begin
-                    col = w[FBITS-1:FBITS-SELW];
-                    pop = 0;
-                    for (i = 0; i < NFR; i = i + 1) if (w[i]) begin pop = pop + 1; frame = i; end
-                    if (w[FBITS-SELW-1:NFR] != 0 || pop != 1 || col >= grid_cols) reject("invalid frame-select word");
-                    else if (seen_frame[col*NFR + frame]) reject("duplicate frame");
-                    else begin
-                        seen_frame[col*NFR + frame] = 1'b1;
-                        nframes = nframes + 1;
-                        for (order = 0; order < grid_rows - 2; order = order + 1) begin
-                            rd_word(fw, ok);
-                            if (!ok) reject("truncated frame data");
-                            else if (col == lx && (grid_rows - 2 - order) == ly) begin
-                                logic_frame[frame] = fw;
-                                write_frame(frame, fw);   // GEN_TILE: every frame, zero or not
-                            end else if (fw != 0) reject("data for a tile without config bits");
-                        end
-                    end
-                end
-            end
-            if (load_ok) begin
-                if ($fgetc(fd) >= 0) reject("trailing data after desync");
-                if (nframes != grid_cols * NFR) reject("incomplete frame set");
-            end
-            $fclose(fd);
-`ifndef GEN_TILE
-            if (load_ok)
-                for (i = 0; i < CFG_N; i = i + 1)
-                    cfg[i] = logic_frame[cb_pos[i] / FBITS][cb_pos[i] % FBITS];
-`endif
-        end
-    endtask
 
     // ------------------------------------------------------------ the checks
     integer checks = 0, fails = 0, case_fails = 0, ncase = 0, adv_checks = 0, dup_ids = 0;
@@ -219,11 +59,7 @@ module tb_route_diag;
     integer nseen;
 
     initial begin
-        if (!$value$plusargs("dir=%s", f_dir) || !$value$plusargs("list=%s", f_list) ||
-            !$value$plusargs("wiring=%s", f_wire) || !$value$plusargs("map=%s", f_map)) begin
-            $display("FAIL: tb_route_diag: need +dir= +list= +wiring= +map=");
-            $finish;
-        end
+        read_diag_plusargs;
         for (b = 0; b < 64; b = b + 1) begin route_hits[b] = 0; route_chk[b] = 0; route_tog[b] = 0; end
         nseen = 0;
         read_map;
@@ -242,16 +78,7 @@ module tb_route_diag;
                 end
                 for (k = 0; k < nseen; k = k + 1) if (seen_ids[k] == cid) dup_ids = dup_ids + 1;
                 seen_ids[nseen] = cid; nseen = nseen + 1;
-                $sformat(f_bin, "%0s/%0s.bin", f_dir, cid);
-                load_bitstream;
-                if (!load_ok) begin
-                    $display("FAIL: tb_route_diag: loader rejected case %0s: %0s", cid, reject_reason); $finish;
-                end
-`ifdef GEN_TILE
-                $display("CFG %0s %040h", cid, {2'b00, dut.ConfigBits});
-`else
-                $display("CFG %0s %040h", cid, {2'b00, cfg});
-`endif
+                load_case_and_report_cfg(cid);
                 ncase = ncase + 1;
                 idx = 16*belx + 4*cpin + edx;
                 route_hits[idx] = route_hits[idx] + 1;

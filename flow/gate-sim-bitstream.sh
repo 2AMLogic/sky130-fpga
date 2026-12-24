@@ -40,13 +40,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=flow/gate_sim_verdict.sh
 source "$SCRIPT_DIR/gate_sim_verdict.sh"
+# shellcheck source=flow/pdk_root.sh
+source "$SCRIPT_DIR/pdk_root.sh"   # sky130_fd_sc_hd model resolution (issue #375)
+# shellcheck source=flow/route_diag_helpers.sh
+source "$SCRIPT_DIR/route_diag_helpers.sh"   # shared per-case replay checks (LUT basis below, route diagnostics; issue #260)
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build/gate-sim-bitstream"
 TB_NAME="tb_logic_tile_bitstream"
 NETLIST="$REPO_ROOT/layout/experimental/logic_tile_routed.synth.v"
 BS_DIR="$REPO_ROOT/sim/bitstream"
 CORPUS_DIR="${GATE_SIM_CORPUS_DIR:-$BS_DIR/corpus}"
-RECOGNISED_ORACLES=" comb reg quad4 casc2 fan4 casc_fan regcasc regbel "
 NEGATIVE=0
 [[ "${1:-}" == "--negative" ]] && NEGATIVE=1
 
@@ -56,17 +59,9 @@ done
 gs_budget_check || exit 1
 [[ -s "$NETLIST" ]] || { echo "error: missing $NETLIST" >&2; exit 1; }
 
-LIBS_REF=""
-if command -v klt >/dev/null 2>&1; then
-    LIBS_REF="$(klt pdk find --pdk sky130A --format json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("assets", {}).get("libs_ref", ""))' 2>/dev/null || true)"
-fi
-CELL_DIR=""
-for c in "${LIBS_REF:+$LIBS_REF/sky130_fd_sc_hd/verilog}" \
-         "${PDK_ROOT:+$PDK_ROOT/sky130A/libs.ref/sky130_fd_sc_hd/verilog}" \
-         "$HOME/.volare/sky130A/libs.ref/sky130_fd_sc_hd/verilog"; do
-    if [[ -n "$c" && -f "$c/sky130_fd_sc_hd.v" && -f "$c/primitives.v" ]]; then CELL_DIR="$c"; break; fi
-done
-[[ -n "$CELL_DIR" ]] || { echo "error: could not resolve sky130_fd_sc_hd Verilog cell models (set PDK_ROOT)" >&2; exit 1; }
+# sky130_fd_sc_hd behavioral models: klt's libs_ref, then $PDK_ROOT, then
+# ~/.volare -- both model files required (shared helper, issue #375).
+CELL_DIR="$(resolve_sky130_cell_models sky130A)" || exit 1
 
 mkdir -p "$BUILD_DIR"
 echo "=== $(iverilog -V 2>&1 | head -1) ==="
@@ -74,11 +69,8 @@ echo "=== netlist: layout/experimental/logic_tile_routed.synth.v sha256 $(sha256
 echo "=== models: $CELL_DIR sha256(sky130_fd_sc_hd.v) $(sha256sum "$CELL_DIR/sky130_fd_sc_hd.v" | cut -d' ' -f1) ==="
 echo "=== simulation wall-clock budget: $(gs_budget)s per run (SIM_TIMEOUT_SECONDS), kill grace $(gs_kill_after)s ==="
 
-build() {  # build <netlist> <out.vvp>
-    iverilog -g2012 -s "$TB_NAME" -I "$REPO_ROOT/sim" -o "$2" \
-        "$REPO_ROOT/sim/$TB_NAME.v" "$1" \
-        "$CELL_DIR/primitives.v" "$CELL_DIR/sky130_fd_sc_hd.v" \
-        2>"$BUILD_DIR/build.log" || { echo "error: compile failed (see $BUILD_DIR/build.log)" >&2; return 1; }
+build() {  # build <bench> <netlist> <out.vvp> <log>  (the one compile: gs_gate_compile)
+    gs_gate_compile "$1" "$2" "$3" "$4" "$REPO_ROOT/sim" "$CELL_DIR"
 }
 
 # run_vvp <vvp> <bin> <wiring> <design> <log> ; prints rc-aware verdict to stdout:
@@ -97,7 +89,8 @@ run_one() {
     [[ "$(run_vvp "$@")" == PASS ]]
 }
 
-build "$NETLIST" "$BUILD_DIR/$TB_NAME.vvp" || exit 1
+build "$TB_NAME" "$NETLIST" "$BUILD_DIR/$TB_NAME.vvp" "$BUILD_DIR/build.log" \
+    || { echo "error: compile failed (see $BUILD_DIR/build.log)" >&2; exit 1; }
 
 # Registered-BEL fixture metadata (issue #156): each of BEL A, B, C, D registered, placement pinned.
 python3 -I "$SCRIPT_DIR/check_regbel_fixtures.py" "$REPO_ROOT" || exit 1
@@ -109,12 +102,8 @@ for entry in "comb:top_io" "reg:top_reg"; do
     echo "=== gate-level ${TB_NAME} [${dname}] bitstream sim/bitstream/$stem.bin (zero delay, +mutate) ==="
     if run_one "$BUILD_DIR/$TB_NAME.vvp" "$BS_DIR/$stem.bin" "$BS_DIR/$stem.wiring" "$dname" "$log"; then
         grep -E "^(CFG=|baseline|PASS)" "$log"
-        # the loaded cfg must equal the recorded cfg (same stream read as in RTL suite)
-        sim_cfg="$(grep -o '^CFG=[0-9a-f]*' "$log" | cut -d= -f2)"
-        rec_cfg="$(tr -d '\n' < "$BS_DIR/$stem.cfg")"
-        if [[ "$sim_cfg" != "$rec_cfg" ]]; then
-            echo "error: [$dname] loaded cfg $sim_cfg != recorded $rec_cfg" >&2; status=1
-        fi
+        # the loaded cfg must equal the python decode and the recorded cfg (the RTL suite's cross-check)
+        gs_cfg_ok "[$dname]" "$log" "$BS_DIR/$stem.bin" "$BS_DIR/$stem.cfg" "$BS_DIR/fabric_spec.json" || status=1
     else
         echo "error: [$dname] gate-level run did not PASS (see $log)" >&2
         tail -n 15 "$log" >&2 || true
@@ -128,29 +117,20 @@ done
 INDEX="$CORPUS_DIR/index.txt"
 n_corpus=0
 corpus_pass=0
-if [[ ! -s "$INDEX" ]]; then
-    echo "error: corpus index missing or empty: $INDEX" >&2; status=1
+if ! gs_corpus_index_ok "$INDEX"; then
+    status=1
 else
     while read -r stem oracle extra; do
         [[ -z "$stem" ]] && continue
         n_corpus=$((n_corpus + 1))
-        if [[ -n "$extra" || -z "$oracle" || "$RECOGNISED_ORACLES" != *" $oracle "* ]]; then
-            echo "error: [$stem] corpus index entry invalid or oracle '${oracle:-}' unrecognised" >&2; status=1; continue
-        fi
-        missing=0
-        for ext in bin wiring cfg; do
-            [[ -s "$CORPUS_DIR/$stem.$ext" ]] || { echo "error: [$stem] missing corpus file $CORPUS_DIR/$stem.$ext" >&2; missing=1; }
-        done
-        [[ "$missing" -eq 0 ]] || { status=1; continue; }
+        gs_corpus_entry_ok "$CORPUS_DIR" "$stem" "$oracle" "$extra" || { status=1; continue; }
         log="$BUILD_DIR/${TB_NAME}_corpus_${stem}.log"
         if run_one "$BUILD_DIR/$TB_NAME.vvp" "$CORPUS_DIR/$stem.bin" "$CORPUS_DIR/$stem.wiring" "$oracle" "$log"; then
-            sim_cfg="$(grep -o '^CFG=[0-9a-f]*' "$log" | cut -d= -f2)"
-            rec_cfg="$(tr -d '\n' < "$CORPUS_DIR/$stem.cfg")"
-            if [[ -z "$sim_cfg" || "$sim_cfg" != "$rec_cfg" ]]; then
-                echo "corpus [$oracle] $stem: FAIL (loaded cfg '$sim_cfg' != recorded '$rec_cfg')" >&2; status=1
-            else
+            if gs_cfg_ok "corpus [$oracle] $stem" "$log" "$CORPUS_DIR/$stem.bin" "$CORPUS_DIR/$stem.cfg" "$BS_DIR/fabric_spec.json"; then
                 corpus_pass=$((corpus_pass + 1))
                 echo "corpus [$oracle] $stem: PASS ($(grep -m1 '^PASS' "$log" | sed 's/^PASS: //'); cfg == recorded)"
+            else
+                status=1
             fi
         else
             echo "corpus [$oracle] $stem: FAIL (see $log)" >&2
@@ -158,7 +138,6 @@ else
             status=1
         fi
     done < "$INDEX"
-    [[ "$n_corpus" -gt 0 ]] || { echo "error: corpus index has no entries: $INDEX" >&2; status=1; }
     echo "=== corpus fixtures replayed at gate level: ${corpus_pass}/${n_corpus} PASS ==="
 fi
 
@@ -175,43 +154,27 @@ echo "=== pin-experiment fixtures at gate level (sim/bitstream/pin_experiment, z
 # mapper output. SCOPE: the netlist exposes the flat cfg port, so the bench's
 # simulation-only stream-to-cfg loader drives it; generated ConfigMem is NOT in this
 # netlist, and nothing here is a timing or ratified-fabric claim.
-LB_NAME="tb_lut_basis"
+LB_NAME="${RD_BENCH[basis]}"
 LB="$BUILD_DIR/lut_basis"
 LB_VVP="$BUILD_DIR/$LB_NAME.vvp"
-LB_COV_RE='^COVERAGE: 4 BELs x 16 addresses = 64/64 one-hot cases; 4 all-ones, 5 all-zero cases; 73 cases loaded in sequence into one live tile$'
 rm -rf "$BUILD_DIR/lut_basis" "$BUILD_DIR/lut_basis_wrong"; mkdir -p "$LB"
 echo "=== LUT-address basis at gate level (issue #177): 4 BELs x 16 addresses, 73 streams, one live instance, zero delay ==="
-# basis_run <dir> <log>: one bounded run of all cases in <dir>; prints PASS | FUNC_FAIL | INFRA
-basis_run() {
-    local dir="$1" log="$2" rc=0
-    gs_run_bounded "$LB_NAME[basis]" "$log" ${GATE_SIM_VVP:-vvp} "$LB_VVP" \
-        +dir="$dir" +list="$LB/cases.txt" +wiring="$LB/basis.wiring" +map="$BS_DIR/logic4_configmem.map" || rc=$?
-    gs_classify "$rc" "$log" "$LB_NAME" basis
-}
-# basis_cfg_ok <dir> <log>: every case's loaded cfg == the stream's python decode
-basis_cfg_ok() {
-    local id got
-    while read -r id _; do
-        got="$(grep -m1 "^CFG $id " "$2" | cut -d' ' -f3)"
-        if [[ -z "$got" || "$got" != "$(tr -d '\n' < "$1/$id.cfg")" ]]; then
-            echo "  case $id: readback '$got' != decoded $(tr -d '\n' < "$1/$id.cfg")" >&2; return 1
-        fi
-    done < "$LB/cases.txt"
-}
+# basis_run <dir> <log>: one bounded run of all cases in the original case list over the
+# streams of <dir> (a negative control substitutes streams, never the case list); prints PASS | FUNC_FAIL | INFRA
+basis_run() { rd_run basis "$LB_NAME" "$BS_DIR/logic4_configmem.map" "$1" "$LB/cases.txt" "$LB/${RD_WIRE[basis]}" "$2" "${GATE_SIM_VVP:-vvp}" "$LB_VVP"; }
+# basis_cfg_ok <dir> <log>: exactly one loaded-cfg readback per case == the python decode of its stream in <dir>
+basis_cfg_ok() { rd_cfg_ok case "$1" "$LB/cases.txt" "$2"; }
 basis_gate_ok=0
 if ! python3 -I "$SCRIPT_DIR/lut_basis.py" "$LB" --snapshot "$BS_DIR/fabric_spec.json" >"$BUILD_DIR/lut_basis_gen.log" 2>&1; then
     echo "error: LUT basis stream generation failed (see $BUILD_DIR/lut_basis_gen.log)" >&2; status=1
-elif [[ "$(wc -l < "$LB/cases.txt")" -ne 73 ]]; then
-    echo "error: expected 73 LUT basis cases" >&2; status=1
-elif ! iverilog -g2012 -s "$LB_NAME" -I "$REPO_ROOT/sim" -o "$LB_VVP" \
-        "$REPO_ROOT/sim/$LB_NAME.v" "$NETLIST" "$CELL_DIR/primitives.v" "$CELL_DIR/sky130_fd_sc_hd.v" \
-        2>"$BUILD_DIR/lut_basis_build.log"; then
+elif [[ "$(wc -l < "$LB/cases.txt")" -ne "${RD_COUNT[basis]}" ]]; then
+    echo "error: expected ${RD_COUNT[basis]} LUT basis cases" >&2; status=1
+elif ! build "$LB_NAME" "$NETLIST" "$LB_VVP" "$BUILD_DIR/lut_basis_build.log"; then
     echo "error: compile of the gate-level basis bench failed (see $BUILD_DIR/lut_basis_build.log)" >&2; status=1
 else
     lb_log="$BUILD_DIR/${LB_NAME}_gate.log"
     v="$(basis_run "$LB" "$lb_log")"
-    if [[ "$v" != PASS ]] || ! grep -qE "$LB_COV_RE" "$lb_log" \
-       || [[ "$(grep -c '^COVERAGE: BEL [A-D]: 16/16 addresses' "$lb_log")" -ne 4 ]]; then
+    if [[ "$v" != PASS ]] || ! rd_cov_ok basis "$LB" "$lb_log"; then
         echo "error: gate-level LUT basis did not complete with PASS and full coverage (verdict $v; see $lb_log)" >&2
         tail -n 8 "$lb_log" >&2 || true; status=1
     elif ! basis_cfg_ok "$LB" "$lb_log"; then
@@ -270,13 +233,14 @@ if [[ "$NEGATIVE" -eq 1 ]]; then
         v="$(basis_run "$NB" "$BUILD_DIR/neg_basis_wrong_program.log")"
         neg_check "N6 (basis A_a05 stream replaced by A_a06's)" "$v" "$BUILD_DIR/neg_basis_wrong_program.log" || status=1
         if [[ "$v" == FUNC_FAIL ]]; then
-            got="$(sed -n 's/^  case \([A-Za-z0-9_]*\): [0-9]* mismatches$/\1/p' "$BUILD_DIR/neg_basis_wrong_program.log" | sort | xargs)"
+            got="$(rd_failing_cases "$BUILD_DIR/neg_basis_wrong_program.log")"
             if [[ "$got" != "A_a05" ]]; then
                 echo "error: negative N6 failing cases [$got] != predicted [A_a05]" >&2; status=1
-            elif ! basis_cfg_ok "$NB" "$BUILD_DIR/neg_basis_wrong_program.log"; then
-                echo "error: negative N6 loaded cfg != decode of the substituted streams" >&2; status=1
+            elif ! rd_cov_ok basis "$NB" "$BUILD_DIR/neg_basis_wrong_program.log" \
+                 || ! basis_cfg_ok "$NB" "$BUILD_DIR/neg_basis_wrong_program.log"; then
+                echo "error: negative N6 coverage/readback not intact on the substituted streams" >&2; status=1
             else
-                echo "negative N6 failing cases == predicted (A_a05 only, 1/73)"
+                echo "negative N6 failing cases == predicted (A_a05 only, 1/${RD_COUNT[basis]})"
             fi
         fi
     fi
@@ -295,7 +259,7 @@ if [[ "$NEGATIVE" -eq 1 ]]; then
     sed 's/sky130_fd_sc_hd__nand2_1/sky130_fd_sc_hd__nor2_1/g' "$NETLIST" >"$BUILD_DIR/corrupt.synth.v"
     if cmp -s "$NETLIST" "$BUILD_DIR/corrupt.synth.v"; then
         echo "error: negative N2 could not corrupt the netlist copy" >&2; status=1
-    elif build "$BUILD_DIR/corrupt.synth.v" "$BUILD_DIR/corrupt.vvp"; then
+    elif build "$TB_NAME" "$BUILD_DIR/corrupt.synth.v" "$BUILD_DIR/corrupt.vvp" "$BUILD_DIR/corrupt_build.log"; then
         n2_func=0; n2_bad=0
         for entry in "comb:top_io" "reg:top_reg"; do
             dname="${entry%%:*}"; stem="${entry#*:}"
@@ -317,7 +281,7 @@ if [[ "$NEGATIVE" -eq 1 ]]; then
             echo "negative N2 OK: corrupted netlist rejected by a completed functional FAIL ($n2_func/2 fixtures)"
         fi
     else
-        status=1
+        echo "error: negative N2: compile of the corrupted netlist copy failed (see $BUILD_DIR/corrupt_build.log)" >&2; status=1
     fi
 fi
 

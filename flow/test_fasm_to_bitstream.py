@@ -4,7 +4,6 @@ committed fixtures in sim/bitstream/, so it needs no mapping tool.
 
     python3 flow/test_fasm_to_bitstream.py
 """
-import importlib.util
 import json
 import random
 import sys
@@ -15,11 +14,8 @@ REPO = Path(__file__).resolve().parent.parent
 FIX = REPO / "sim" / "bitstream"
 
 
-def _load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _modload import load_module as _load  # noqa: E402
 
 
 F = _load("fasm_to_bitstream", REPO / "flow" / "fasm_to_bitstream.py")
@@ -67,7 +63,7 @@ def ref_matrix_field(sink):
 
 class FixtureTests(unittest.TestCase):
     def test_committed_fixtures_reproduce(self):
-        for d in ("top_io", "top_reg"):
+        for d in ("top_io", "top_reg", "top_io_alias", "top_io_unused"):
             m = mapped(d)
             a = F.assemble(fasm(d), SNAP, m)
             self.assertEqual((FIX / f"{d}.bin").read_bytes(), F.pack(a["positions"], SNAP))
@@ -91,6 +87,82 @@ class FixtureTests(unittest.TestCase):
         # the two fixtures place their BELs differently (A+D vs A+C)
         self.assertEqual(F.assemble(fasm("top_io"), SNAP, mapped("top_io"))["bel_used"], [0, 3])
         self.assertEqual(F.assemble(fasm("top_reg"), SNAP, mapped("top_reg"))["bel_used"], [0, 2])
+
+
+class FabricTests(unittest.TestCase):
+    def test_three_tiles_keep_independent_bits_in_row_major_order(self):
+        # A non-square core. Repeated frame positions and BEL names refer
+        # to different physical latches in each column.
+        tiles = ["X1Y1", "X2Y1", "X3Y1"]
+        snap = dict(SNAP, grid=[5, 3], tile_map=dict.fromkeys(reversed(tiles), "LOGIC4"),
+                    tile_specs=dict.fromkeys(tiles, SPEC))
+        text = "X1Y1.A.INIT[0]\nX2Y1.A.INIT[1]\nX3Y1.A.INIT[2]\n"
+        asm = F.assemble(text, snap, None)
+        expected = sum(1 << (i * F.CFG_BITS + i) for i in range(3))
+        self.assertEqual(asm["cfg"], expected)
+        self.assertEqual(F.decode(F.pack(asm["positions"], snap), snap)[0], expected)
+
+    def test_reference_2x2_decode_and_loader_map(self):
+        # The generated ConfigMem is shared by all instances of LOGIC4.
+        # Decode this real bit_gen stream using just the four coordinates,
+        # frame constants and single-tile map, independent of the pip model.
+        tiles = ("X1Y1", "X2Y1", "X1Y2", "X2Y2")
+        snap = dict(SNAP, grid=[4, 4], tile_map=dict.fromkeys(tiles, "LOGIC4"))
+        fix = FIX / "fabric_2x2"
+        data = (fix / "cross_tile.bin").read_bytes()
+        cfg, positions = F.decode(data, snap)
+        self.assertEqual(F.cfg_hex(cfg, snap) + "\n", (fix / "cross_tile.cfg").read_text())
+        self.assertEqual(F.pack(dict.fromkeys(positions, 1), snap), data)
+        rows = [tuple(map(int, line.split())) for line in F.map_text(snap).splitlines()]
+        for i, (x, y) in enumerate(((1, 1), (2, 1), (1, 2), (2, 2))):
+            self.assertEqual(rows[i * 158:(i + 1) * 158],
+                             [(x, y, i * 158 + cb, pos) for cb, pos in enumerate(SNAP["cb_pos"])])
+        self.assertEqual(len(rows), 4 * 158)
+
+    def test_mapped_bel_and_wire_hop_are_tile_specific(self):
+        # Two instances use BEL A with different truth tables. The source and
+        # destination of the inter-tile hop must be wired on their own tiles.
+        src, dst = "X1Y1", "X2Y1"
+        snap = dict(SNAP, grid=[4, 3], tile_map=dict.fromkeys((src, dst), "LOGIC4"),
+                    pips=[(src, "E1BEG0", dst, "E1END0")], tile_specs={src: SPEC, dst: SPEC})
+        pips = [f"{src}.LA_O.E1BEG0", f"{src}.E1BEG0.E1END0", f"{dst}.E1END0.LA_I0"]
+        text = "\n".join([f"{src}.A.INIT", f"{dst}.A.INIT[1]", *pips])
+        cells = [dict(type="lut4_ff_bel", bel=f"{t}/A", init=init, ff="0")
+                 for t, init in ((src, "01"), (dst, "10"))]
+        mapped = dict(cells=cells, nets=[dict(pips=pips)], ports=[])
+        asm = F.assemble(text, snap, mapped)
+        self.assertIn("LINK X1Y1 E1BEG0 X2Y1 E1END0\n", F.manifest_text(asm, snap, mapped))
+        with self.assertRaisesRegex(F.AsmError, "orphan wire hop"):
+            F.assemble(text.replace(pips[-1], ""), snap, mapped)
+        with self.assertRaisesRegex(F.AsmError, "BEL X2Y1/A"):
+            F.assemble(text.replace(f"{dst}.A.INIT[1]", f"{dst}.A.INIT"), snap, mapped)
+
+
+class FrameRecordsTests(unittest.TestCase):
+    """The shared structural reader (issue #363): framing validated once, per
+    LOGIC4-row records (column, row, frame, raw word) handed to both callers."""
+
+    def test_single_tile_records_carry_the_tile_coordinate(self):
+        recs = F.frame_records((FIX / "top_io.bin").read_bytes(), SNAP)
+        self.assertEqual([(c, r) for c, r, _, _ in recs], [(1, 1)] * 20)
+        self.assertEqual([f for _, _, f, _ in recs], list(range(20)))
+
+    def test_multi_tile_records_match_independently_derived_wire_bytes(self):
+        # layout derived by hand from the documented format: 20-byte header,
+        # then per column x frame one 4-byte select word + 4-byte words for
+        # the interior rows Y descending ([2, 1] on the 4x4 grid)
+        tiles = ("X1Y1", "X2Y1", "X1Y2", "X2Y2")
+        snap = dict(SNAP, grid=[4, 4], tile_map=dict.fromkeys(tiles, "LOGIC4"))
+        data = (FIX / "fabric_2x2" / "cross_tile.bin").read_bytes()
+        want = []
+        for col in (1, 2):
+            for f in range(20):
+                base = 20 + (col * 20 + f) * 12
+                for y, off in ((2, 4), (1, 8)):
+                    w = int.from_bytes(data[base + off:base + off + 4], "big")
+                    want.append((col, y, f, w))
+        # 2 logic columns x 20 frames x 2 logic rows: zero words are retained
+        self.assertEqual(F.frame_records(data, snap), want)
 
 
 class LayoutTests(unittest.TestCase):
@@ -147,6 +219,69 @@ class LayoutTests(unittest.TestCase):
 
     def test_default_select_is_all_zero(self):
         self.assertEqual(asm_bits("")["cfg"], 0)
+
+
+# Same-driver redundancy evidence for the +mutate sweep (issue #342). The
+# fixtures reproduce the measured curator cases: an alias loop (both S1BEG1
+# encodings resolve to LA_O), and the negative control whose extra branch is
+# unused (its W1BEG2 flips stay unexplained).
+class RedundancyTests(unittest.TestCase):
+    ALIAS_BRANCH = ("X1Y1.LA_O.W1BEG2\nX1Y1.W1BEG2.W1END2\nX0Y1.W1END2.E1BEG1\n"
+                    "X0Y1.E1BEG1.E1END1\n")
+
+    def test_baseline_fixtures_prove_nothing(self):
+        for d in ("top_io", "top_reg"):
+            self.assertEqual(F.assemble(fasm(d), SNAP, mapped(d))["red"], [])
+
+    def test_alias_fixture_proves_exactly_the_one_flip(self):
+        a = F.assemble(fasm("top_io_alias"), SNAP, mapped("top_io_alias"))
+        self.assertEqual(a["red"], [(96, "S1BEG1", "E1END1", "LA_O", "X1Y1.LA_O")])
+        self.assertIn("RED 96 S1BEG1 E1END1 LA_O X1Y1.LA_O\n", (FIX / "top_io_alias.wiring").read_text())
+
+    def test_unused_branch_proves_only_the_alias_flip(self):
+        a = F.assemble(fasm("top_io_unused"), SNAP, mapped("top_io_unused"))
+        self.assertEqual(a["red"], [(96, "S1BEG1", "LA_O", "E1END1", "X1Y1.LA_O")])
+
+    def fragment(self, pips):
+        return F.assemble("X1Y1.A.INIT[15:0] = 'b" + "0" * 16 + "\n" + pips, SNAP, None)["red"]
+
+    def test_flip_to_undriven_or_absent_input_is_not_proven(self):
+        # S1BEG1 selects LA_O directly; every flipped encoding is undriven
+        # (W1END1/E1END1) or the mux-drives-0 encoding 7
+        self.assertEqual(self.fragment("X1Y1.LA_O.S1BEG1\n"), [])
+
+    def test_flip_to_a_different_driver_is_not_proven(self):
+        # the loop-back into E1END1 is driven by LB_O, not LA_O
+        pips = ("X1Y1.LB_O.W1BEG2\nX1Y1.W1BEG2.W1END2\nX0Y1.W1END2.E1BEG1\n"
+                "X0Y1.E1BEG1.E1END1\nX1Y1.E1END1.S1BEG1\n")
+        self.assertEqual(self.fragment(pips), [])
+
+    def test_flip_to_the_same_physical_driver_is_proven(self):
+        # the measured alias case, as a minimal fragment: E1END1 and LA_O both
+        # resolve to X1Y1.LA_O through the CAP loop-back
+        pips = (self.ALIAS_BRANCH + "X1Y1.E1END1.S1BEG1\n")
+        self.assertEqual(self.fragment(pips),
+                         [(96, "S1BEG1", "E1END1", "LA_O", "X1Y1.LA_O")])
+
+    def test_cyclic_route_is_not_proven(self):
+        # S1BEG1 <- N1END1 <- CAP_S loop <- S1BEG2 <- N1END2 <- CAP_S loop <- S1BEG1:
+        # both inputs resolve into a configured cycle, so no flip is provable
+        pips = ("X1Y1.N1END1.S1BEG1\nX1Y1.S1BEG1.S1END1\nX1Y2.S1END1.N1BEG2\nX1Y2.N1BEG2.N1END2\n"
+                "X1Y1.N1END2.S1BEG2\nX1Y1.S1BEG2.S1END2\nX1Y2.S1END2.N1BEG1\nX1Y2.N1BEG1.N1END1\n")
+        self.assertEqual(self.fragment(pips), [])
+
+    def test_flip_that_creates_a_cycle_is_not_proven(self):
+        # W1BEG1 selects LA_O; its flipped input E1END1 resolves to LA_O only
+        # by walking *through* the mux being flipped. With the flipped select
+        # in effect the branch is the cycle W1BEG1 -> E1END2 -> W1BEG2 ->
+        # E1END1 -> W1BEG1, cut off from LA_O: cfg[108] must stay SURVIVED.
+        # The W1BEG2 flip (cfg[111]) keeps its genuine same-driver proof: its
+        # chain E1END2 -> ... -> LA_O never crosses the mux it flips.
+        pips = ("X1Y1.LA_O.W1BEG1\nX1Y1.W1BEG1.W1END1\nX0Y1.W1END1.E1BEG2\n"
+                "X0Y1.E1BEG2.E1END2\nX1Y1.E1END2.W1BEG2\nX1Y1.W1BEG2.W1END2\n"
+                "X0Y1.W1END2.E1BEG1\nX0Y1.E1BEG1.E1END1\n")
+        self.assertEqual(self.fragment(pips),
+                         [(111, "W1BEG2", "E1END2", "LA_O", "X1Y1.LA_O")])
 
 
 class AssemblerRejectTests(unittest.TestCase):

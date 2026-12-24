@@ -47,6 +47,14 @@
 #                                         non-negative setup/hold, complete
 #                                         annotation, agreement with the
 #                                         committed per-corner SPEF reports)
+#           signoff/item-5-
+#           functional-verification.json  second member of item 5's citation
+#                                         (issue #228). No input pin exists
+#                                         (klt records none for this kind);
+#                                         checked for internal consistency
+#                                         here and for byte-exact
+#                                         reproduction by
+#                                         flow/functional-verification.sh
 #   item 8  signoff/characterization-
 #           evidence.json                 generated characterization record
 #                                         (measurements/characterization-
@@ -59,16 +67,34 @@
 #                                         provenance.input pin; regenerated
 #                                         with the flow)
 #
-#   items 1, 2, 9, 10  artifact-anchored generic envelopes (signoff/item-N-*.json,
+#   items 1, 9, 10     tool-produced attestation envelopes (issue #236,
+#                                         `klt signoff --attest N --inventory
+#                                         signoff/item-N-inventory.json`). Item 1
+#                                         (klt 0.9.1) is multi-input:
+#                                         provenance.input.paths carries a hash
+#                                         for every member file and the envelope
+#                                         pins the whole input set -- this
+#                                         script re-hashes every member against
+#                                         its live bytes and checks the manifest
+#                                         pin against the set hash (issue #281).
+#                                         Items 9 and 10 pin their inventory's
+#                                         bytes; their per-member hashes live
+#                                         only in attestation.checks, which
+#                                         this script re-hashes against live
+#                                         bytes too (issue #286), with CI's
+#                                         `--attest N --check` staying the
+#                                         authoritative grader. In both forms
+#                                         this script checks the pin chain
+#                                         envelope -> inputs -> members ->
+#                                         manifest.
+#
+#   items 2            artifact-anchored generic envelope (signoff/item-2-layout.json,
 #                                         klayout-tools#2718). Each names its
 #                                         audited artifact in provenance.input.path
 #                                         (resolved beside the envelope) and pins its
 #                                         hash; the envelope, the manifest and the live
 #                                         artifact bytes must all agree:
-#                                           1  design/netlist/logic_tile_netlist.v
 #                                           2  layout/logic_tile.gds
-#                                           9  measurements/claim-traceability.md
-#                                           10 .github/workflows/signoff.yml
 #
 # Usage: ./signoff/verify-pins.sh          (from the repo root -- paths are
 #                                          repo-root-relative)
@@ -165,12 +191,43 @@ check("  sta envelope spef_sha256 == committed SPEF",
       sha256_of("measurements/timing-characterization/logic_tile.spef"),
       "re-run ./flow/sta-sweep.sh --update (it rewrites the envelope and the SPEF together)")
 if "5" in ev:
+    # Item 5 is a two-member citation (issue #228): the STA envelope and the
+    # functional-verification envelope.
+    members = ev["5"] if isinstance(ev["5"], list) else [ev["5"]]
+    sta_member = next((m for m in members if m.get("file") == sta_rel), {})
     check("  manifest item-5 cites the multi-corner envelope",
-          sta_rel, ev["5"].get("file"),
+          sta_rel, sta_member.get("file"),
           f"point signoff/block-manifest.json item 5 at {sta_rel}")
     check("  manifest item-5 pin == sta envelope input pin",
-          ev["5"].get("content_hash"), sta_input_pin,
+          sta_member.get("content_hash"), sta_input_pin,
           "update signoff/block-manifest.json item 5's content_hash after ./flow/sta-sweep.sh --update")
+    fv_rel = "signoff/item-5-functional-verification.json"
+    fv_member = next((m for m in members if m.get("file") == fv_rel), {})
+    check("  manifest item-5 also cites the functional-verification envelope",
+          fv_rel, fv_member.get("file"),
+          f"cite {fv_rel} in signoff/block-manifest.json item 5")
+    # klt functional-verification envelopes carry no provenance.input hash, so
+    # the manifest cannot pin one (pinning grades unverifiable_provenance).
+    # Freshness is instead the byte-exact reproduction check of
+    # ./flow/functional-verification.sh (a cocotb run, so not repeated here);
+    # this script checks the envelope is internally consistent and was
+    # produced from the committed bitstream test module.
+    fv = json.load(open(f"{repo}/{fv_rel}"))
+    check("  fv envelope status pass, no failed tests, counts consistent",
+          (True, fv["test_count"]),
+          (fv.get("status") == "pass" and fv.get("failed_count") == 0
+           and fv["passed_count"] + fv["skipped_count"] == fv["test_count"] == len(fv["tests"]),
+           len(fv["tests"])),
+          "re-run ./flow/functional-verification.sh --update")
+    check("  fv envelope names the committed testbench module and toplevel",
+          ("test_bitstream_fabric", "logic_tile_routed"),
+          (fv.get("testbench"), fv.get("hdl_toplevel")),
+          "re-run ./flow/functional-verification.sh --update")
+    check("  fv envelope has no unnormalised machine-local fields",
+          True,
+          all(not v.startswith("/") for v in fv["environment"].values() if isinstance(v, str))
+          and all(t["real_time_s"] == 0.0 for t in fv["tests"]),
+          "re-run ./flow/functional-verification.sh --update (it normalises paths and wall time)")
 else:
     check("  manifest cites item 5", "cited", "missing",
           "add item 5 to signoff/block-manifest.json")
@@ -221,17 +278,28 @@ if "11" in ev:
           "update the manifest's item-11 par content_hash after ./flow/lvs.sh --update "
           "(the P&R report regenerates together with the LVS inputs)")
 
-print("items 1, 2, 9, 10 (artifact-anchored generic envelopes): live audited bytes")
+print("items 1, 2, 9, 10 (generic envelopes): live audited bytes")
 import os
+
+def norm_member(env_rel, p):
+    # envelope member paths come in the two forms the single-input branch
+    # already tolerates for its own path (finding 2 of issue #281): a dict
+    # {"path": repo-relative, "scope": "repo"}, or a bare string resolved
+    # beside the envelope. Normalise both to a repo-relative key.
+    if isinstance(p, dict):
+        return os.path.normpath(p["path"])
+    return os.path.normpath(os.path.relpath(
+        os.path.join(os.path.dirname(f"{repo}/{env_rel}"), p), repo))
+
 bound = [
-    ("1", "signoff/item-1-design-sources.json", "design/netlist/logic_tile_netlist.v",
-     "regenerate the netlist with ./flow/layout.sh, then"),
+    ("1", "signoff/item-1-design-sources.json", "signoff/item-1-inventory.json",
+     "re-run the item-1 attest command in signoff/README.md, then"),
     ("2", "signoff/item-2-layout.json", "layout/logic_tile.gds",
      "after re-running the flow (./flow/drc.sh --update etc.),"),
-    ("9", "signoff/item-9-testbenches.json", "measurements/claim-traceability.md",
-     "re-run ./flow/audit-evidence.sh and re-audit the file, then"),
-    ("10", "signoff/item-10-repo-hygiene.json", ".github/workflows/signoff.yml",
-     "re-inspect README, spec and LICENSE, then"),
+    ("9", "signoff/item-9-testbenches.json", "signoff/item-9-inventory.json",
+     "re-run the item-9 attest command in signoff/README.md, then"),
+    ("10", "signoff/item-10-repo-hygiene.json", "signoff/item-10-inventory.json",
+     "re-run the item-10 attest command in signoff/README.md, then"),
 ]
 for item, env_rel, art_rel, pre in bound:
     remedy = (f"{pre} update {env_rel}'s provenance.input.content_hash and the "
@@ -240,17 +308,80 @@ for item, env_rel, art_rel, pre in bound:
     env = json.load(open(f"{repo}/{env_rel}"))
     live = sha256_of(art_rel)
     inp = env["provenance"]["input"]
-    resolved = os.path.normpath(os.path.join(os.path.dirname(f"{repo}/{env_rel}"), inp["path"]))
-    check(f"  item-{item} envelope names {art_rel}",
-          os.path.realpath(f"{repo}/{art_rel}"), os.path.realpath(resolved),
-          f"point {env_rel} provenance.input.path at ../{art_rel}")
-    check(f"  item-{item} envelope declares t1_item {item}",
-          item, str(env.get("t1_item")), f"set t1_item in {env_rel}")
-    check(f"  item-{item} envelope input pin == live {art_rel}",
-          inp["content_hash"], live, remedy)
+    if "path" in inp:
+        # single-input envelope: the pin is the live hash of the one named
+        # artifact (the inventory for --attest items, the GDS for item 2)
+        checked = set()
+        in_path = inp["path"]
+        if isinstance(in_path, dict):  # --attest form: {"path": repo-relative, "scope": "repo"}
+            resolved = os.path.normpath(os.path.join(repo, in_path["path"]))
+        else:
+            resolved = os.path.normpath(os.path.join(os.path.dirname(f"{repo}/{env_rel}"), in_path))
+        check(f"  item-{item} envelope names {art_rel}",
+              os.path.realpath(f"{repo}/{art_rel}"), os.path.realpath(resolved),
+              f"point {env_rel} provenance.input.path at {art_rel}")
+        check(f"  item-{item} envelope declares t1_item {item}",
+              item, str(env.get("t1_item")), f"set t1_item in {env_rel}")
+        check(f"  item-{item} envelope input pin == live {art_rel}",
+              inp["content_hash"], live, remedy)
+        pin_label = f"manifest item-{item} pin == live {art_rel}"
+    else:
+        # multi-input envelope (klt 0.9.1 --attest): provenance.input.paths
+        # lists every member with its own hash, and content_hash pins the
+        # whole input set -- the manifest must carry that set hash (it is
+        # what the grader compares against, not the single file's hash)
+        members = {norm_member(env_rel, e["path"]): e["content_hash"]
+                   for e in inp["paths"]}
+        check(f"  item-{item} envelope names {art_rel}",
+              True, art_rel in members,
+              f"re-run the item-{item} attest command in signoff/README.md so "
+              f"{env_rel} lists {art_rel} in provenance.input.paths")
+        check(f"  item-{item} envelope declares t1_item {item}",
+              item, str(env.get("t1_item")), f"set t1_item in {env_rel}")
+        # every member's own hash must match its live bytes -- not just the
+        # art_rel member (issue #281: a design-source edit otherwise passes
+        # clean with a stale input-set hash). A member missing from the tree
+        # is the mismatch, not a crash.
+        checked = set()
+        for member_rel in sorted(members):
+            checked.add(member_rel)
+            member_live = (sha256_of(member_rel)
+                           if os.path.isfile(f"{repo}/{member_rel}")
+                           else "<missing from the tree>")
+            check(f"  item-{item} envelope pin for {member_rel} == live bytes",
+                  members[member_rel], member_live, remedy)
+        # the manifest pins the envelope's INPUT-SET hash (what the grader
+        # compares against), not any single artifact's live hash -- say so in
+        # the shared tail's label instead of reusing the live-bytes wording
+        live = inp["content_hash"]
+        pin_label = f"manifest item-{item} pin == envelope input-set hash"
+    # Beyond the provenance pins, an --attest envelope records a per-file hash
+    # in every attestation.checks entry that audited a file. Items 9 and 10
+    # (single-input) keep their member hashes ONLY here -- their inventory pin
+    # never moves when a member changes, so without this pass a testbench or
+    # hygiene-file edit passed clean with a stale recorded hash (issue #286;
+    # item 1's equivalent gap in the multi-input branch was issue #281's).
+    # Entries without a content_hash are command-style checks with no file to
+    # hash; filtering on "has both path and content_hash" skips them without
+    # interpreting klt's check vocabulary. Paths the input-set loop already
+    # checked (item 1's members) are skipped so nothing is reported twice.
+    att_remedy = (f"re-run the item-{item} attest command in signoff/README.md "
+                  f"(a member edit moves only the envelope's attestation.checks "
+                  f"hash -- the inventory pin and the manifest's item-{item} "
+                  f"content_hash do not change)")
+    for entry in env.get("attestation", {}).get("checks", []):
+        if "path" not in entry or "content_hash" not in entry:
+            continue
+        member_rel = os.path.normpath(entry["path"])
+        if member_rel in checked:
+            continue
+        member_live = (sha256_of(member_rel)
+                       if os.path.isfile(f"{repo}/{member_rel}")
+                       else "<missing from the tree>")
+        check(f"  item-{item} attestation pin for {member_rel} == live bytes",
+              entry["content_hash"], member_live, att_remedy)
     if item in ev:
-        check(f"  manifest item-{item} pin == live {art_rel}",
-              ev[item].get("content_hash"), live, remedy)
+        check(pin_label, ev[item].get("content_hash"), live, remedy)
     else:
         check(f"  manifest cites item {item}", "cited", "missing",
               f"add item {item} to signoff/block-manifest.json")

@@ -16,8 +16,13 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 
 | Script | Produces / checks | CI |
 | --- | --- | --- |
-| `tool_versions.sh` | single source of tool pins (sourced by the others) | all flow workflows |
-| `pdk_root.sh` | `$PDK_ROOT`/`$PDK` resolution, sourced by `drc.sh`, `layout.sh`, `lvs.sh`, `sta-sweep.sh` | - |
+| `tool_versions.sh` | single source of tool pins (sourced by the others); `resolve_icarus13`: the Icarus Verilog 13.0+ resolver (`$ICARUS13_BIN_DIR`, `/opt/iverilog-13/bin`, then `$PATH`; found/not-found by exit status only) shared by `sdf-resim.sh` and `sim/sdf_port_interconnect/run.sh` (issue #443); `sky130_pdk_models_match`: the one content check for the pinned `sky130_fd_sc_hd.v` / `primitives.v` pair (each file hashed through standard input so a path containing a backslash cannot leak a `sha256sum` escaping mark; acceptance by exit status, the observed digests on stdout) shared by `tile-functional-verification.sh` and `sim/sdf_port_interconnect/run.sh` (issue #450; regression: `sim/sdf_port_interconnect/test_pdk_gate.sh`) | all flow workflows |
+| `install_oss_cad_suite.sh` | `install_oss_cad_suite` checks the archive SHA-256 and tool versions for `nextpnr.sh`, `blinky.sh`, `fabric_bitstream.sh` and CI. `install_fabulous_venv` sets up the pinned FABulous CLI for `fabulous.sh` and `fabric_bitstream.sh`, with `librelane` held at `RECORDED_LIBRELANE_VERSION` (issue #471: FABulous's own pin leaves that dependency open, and librelane 3.1.0 dropped a module FABulous 2.2.0 imports, so a fresh venv failed at `FABulous --version`; a reused venv whose `librelane` differs is rebuilt, a rebuild that resolves another fails, and every run prints the installed `librelane` beside the pin). `nextpnr.sh` and `blinky.sh` share `run_fabulous_model` and `synth_fabulous_reg` for model generation and implicit-clock synthesis. `bitstream.sh` and `blinky.sh` share `snapshot_fabulous_model` and `assemble_and_compare_bitgen` to freeze the model and compare the assembler's bytes with FABulous. `run_bitstream_prereq` runs `bitstream.sh` up to three times for `corpus.sh` and `pin_experiment.sh`. Covered by `test_install_oss_cad_suite.sh`. | `fabulous-nextpnr.yml` (tools), `flow-evidence.yml` (test) |
+| `pdk_root.sh` | `$PDK_ROOT`/`$PDK` resolution and `sky130_fd_sc_hd` cell-model resolution (`resolve_sky130_cell_models`: klt `libs_ref`, `$PDK_ROOT`, `~/.volare`, both model files required), sourced by `drc.sh`, `layout.sh`, `lvs.sh`, `sta-sweep.sh`, `gate-sim-bitstream.sh`, `gate-sim-routed.sh`, `test_gate_route_diag.sh`, `tile-functional-verification.sh` (issues #45, #375; regression: `test_pdk_root.sh`) | `flow-evidence.yml` (test) |
+| `fetch_pdk_models.sh` | the gate-sim lane's pinned `sky130_fd_sc_hd` model fetch: `ciel enable` into `$RUNNER_TEMP/pdk` with the bounded three-attempt retry (issue #453), then the two `RECORDED_PDK_*_SHA256` checks from `tool_versions.sh` that gate exporting `PDK_ROOT` to `$GITHUB_ENV`; sets errexit, nounset and pipefail itself. The workflow's fetch step runs it and `test_gate_sim_retry.sh` replays the same file with a stub `uvx`, so the regression reads no workflow YAML (issue #460) | `gate-sim.yml` |
+| `report_check.sh` | `--update`/check argument parse (`parse_update_mode`), shared `--target <dir>` validation (`target_dir_arg`, `parse_target_update_mode`, `resolve_target_mode` — an empty operand is a directory error, never an omitted flag, issue #370), the `--target`/`--update` GDS-report lifecycle `drc.sh` and `erc.sh` share (`select_target_layout` read-only refusal and `LAYOUT_DIR` switch, `init_report_paths` paths plus `build/target/` scratch isolation and missing-GDS check, `finish_report` write/read-only-exit/missing-committed-report dispatch; issue #424), `require_klt` PATH guard and `sha256_of` provenance hash, sourced by `drc.sh`, `synth.sh`, `layout.sh`, `erc.sh`, `lvs.sh`, `routed_checks.sh`, `sta-sweep.sh` (issue #265; regression: `test_report_check.sh`) | - |
+| `klt_artifact.sh` | `.klt/<stage>/` artifact resolver (flat path vs. newest `run-*` copy), sourced by `layout.sh`, `sdf-resim.sh`, `layout_routed.sh`, `lvs.sh` (issue #261) | - |
+| `synth_request.py` | the `klt.synthesize.request/1` body shared by `layout.sh`, `sdf-resim.sh` and `layout_routed.sh` (issue #261, the synthesize-stage sibling of `par_request.py`) | - |
 | `fabulous.sh` | `design/fabulous/generator.log` and generated-versus-repository checks | `fabulous-nextpnr.yml` |
 | `fabulous_summary.py` | summary of a FABulous run directory (emitted files, config-bit layout); run by `fabulous.sh` | `fabulous-nextpnr.yml` |
 | `nextpnr.sh` | `design/fabulous/nextpnr.log` | `fabulous-nextpnr.yml` |
@@ -30,29 +35,39 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `gate_sim_verdict.sh` | PASS / FUNC_FAIL / INFRA classifier and `SIM_TIMEOUT_SECONDS` budget helpers, sourced by the gate and replay scripts | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `sim_budget.py` | the same wall-clock budget for the Python drivers (reads the default from `gate_sim_verdict.sh`) | `gate-sim.yml` |
 | `corpus.sh`, `corpus_run.py` | `design/fabulous/corpus/results.txt` (routability corpus, opt-in) | - |
+| `blinky.sh` | one-command blinky demo: RTL -> bitstream -> simulated blink (issue #324); measured wall clock in `README.md`'s quick start | `fabulous-nextpnr.yml` |
 | `check_regbel_fixtures.py` | registered-BEL fixture metadata check (`design/fabulous/corpus/corpus.json`) | `gate-sim.yml`, `fabulous-nextpnr.yml` |
-| `pin_experiment.sh`, `pin_experiment.py` | `design/fabulous/corpus/pin_experiment_results.txt` (opt-in pin-index experiment, issue #137) | `pin_experiment.py` path-triggers `fabulous-nextpnr.yml`; the `.sh` driver is not run |
-| `pin_fixtures.py` | index/provenance check of `sim/bitstream/pin_experiment/` fixtures | `fabulous-nextpnr.yml` |
+| `pin_experiment.sh`, `pin_experiment.py` | `design/fabulous/corpus/pin_experiment_results.txt` (opt-in pin-index experiment, issue #137) | `pin_experiment.py` path-triggers `fabulous-nextpnr.yml`; the `.sh` driver is not run. `pin_experiment.py` is also loaded by `pin_fixtures.py verify`, so `gate-sim.yml` runs it in the pin-fixture replays (issue #442) |
+| `pin_fixtures.py` | index/provenance check of `sim/bitstream/pin_experiment/` fixtures | `fabulous-nextpnr.yml`, `gate-sim.yml` (`sim/pin_fixture_replay.sh` and `sim/pin_fixture_negative.sh` run its `verify` / `corrupt` modes from `gate-sim-bitstream.sh`) |
 | `lut_basis.py` | 73-stream LUT-address basis for `sim/tb_lut_basis.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag.py`, `ctrl_route.py`, `output_route.py` | route diagnostic suites for `sim/tb_route_diag.v`, `sim/tb_ctrl_route.v`, `sim/tb_output_route.v` | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `route_diag_negative.py` | legal-other-source negative controls N7/N8/N9 for those suites | `gate-sim.yml` |
+| `route_diag_helpers.sh` | sourced helper holding the shared per-case diagnostic replay run, cfg readback, coverage and failing-case checks (`rd_run`, `rd_cfg_ok`, `rd_cov_ok`, `rd_failing_cases`) and the `RD_COUNT` (73 / 64 / 20 / 112) / `RD_SUMMARY` contract for the LUT basis and the three route suites (`RD_SUITES="route ctrl outroute"`), sourced by `generated_tile_replay.sh`, `gate-sim-bitstream.sh` and `gate_route_diag.sh` (issues #260, #409, #426) | `gate-sim.yml`, `fabulous-nextpnr.yml` |
 | `gate-sim-bitstream.sh` | `sim/logic_tile_bitstream_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |
-| `gate_route_diag.sh` | sourced by `gate-sim-bitstream.sh`; route diagnostic replay (feeds the same ledger) | `gate-sim.yml` |
+| `gate_route_diag.sh` | sourced by `gate-sim-bitstream.sh` (`flow/route_diag_helpers.sh` must be sourced first; refuses otherwise); route diagnostic replay (feeds the same ledger) | `gate-sim.yml` |
 | `gate-sim-routed.sh` | `sim/logic_tile_routed_gate_results.txt` (EXPERIMENTAL, zero-delay) | `gate-sim.yml` |
-| `sdf-resim.sh`, `sdf_annotate_shim.py`, `sdf_canonicalize.py` | SDF-annotated gate-level re-simulation | - |
-| `sdf_sanitize_names.py`, `test_sdf_sanitize_names.py` | paired netlist + SDF escaped-identifier rename (issue #213; not wired into `sdf-resim.sh`) | `flow-evidence.yml` (unit test) |
+| `sdf-resim.sh`, `sdf_annotate_shim.py`, `sdf_canonicalize.py` | SDF-annotated gate-level re-simulation | `sdf_annotate_shim.py`: `gate-sim.yml` (`sim/sdf_port_interconnect/run.sh` generates its annotation shim with it); the others: - |
+| `sdf_sanitize_names.py`, `test_sdf_sanitize_names.py` | retired evidence harness: paired netlist + SDF escaped-identifier rename tried under issue #213 for klayout-tools#2897, never wired into `sdf-resim.sh` and superseded by the escaped-divider rename `klt` itself performs since v0.8.0 ([klayout-tools#3293](https://github.com/2AMLogic/klayout-tools/pull/3293)). Kept checked in only as the harness of the append-only record [`20261017-sdf-sanitize-d811bcd`](../measurements/timing-characterization/records/20261017-sdf-sanitize-d811bcd.md), which pins its SHA-256; see the #213 note under `sdf-resim.sh` below | `flow-evidence.yml` (unit test) |
 | `synth.sh` | generic-cell netlist | - |
-| `layout.sh`, `par_request.py`, `par_report_trim.py`, `gds_canonicalize.py` | `layout/logic_tile.gds`, `.def`, `.par.json` | - |
+| `layout.sh`, `synth_request.py`, `par_request.py`, `par_report_trim.py`, `gds_canonicalize.py` | `layout/logic_tile.gds`, `.def`, `.par.json` | - |
 | `drc.sh`, `drc_report_trim.py` | `layout/logic_tile.drc.json` | - |
-| `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py`, `sdf_sanitize_names.py` | `layout/logic_tile.lvs.json` | - |
+| `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py` | `layout/logic_tile.lvs.json` | - |
 | `erc.sh`, `erc_report_trim.py`, `erc_supply_spec.json` | `layout/logic_tile.erc.json` | - |
 | `sta-sweep.sh`, `sta_report_trim.py`, `sta_sanitize_names.py`, `sta_envelope_check.py` | `measurements/timing-characterization/logic_tile.sta.json` | - |
+| `sta_path_identity.py`, `sta_path_identity_job.py` | `measurements/timing-characterization-experimental/path-identity/` (EXPERIMENTAL, issue #117): the composed tile's binding-path identity -- two 18-corner `klt sta` requests over the committed DEF and SPEF, one with every `cfg[...]` input excluded. The `klt sta` runs are made on the Spot heavy image (`repo-script`, 2am#6548); `stage` / `summarize` / `table` are the worker-side phases | `flow-evidence.yml` (unit test only; the fleet run is not run in CI) |
+| `test_signoff_target.sh` | the read-only `--target <dir>` flag on `drc.sh`/`erc.sh`/`lvs.sh`/`sta-sweep.sh` (issue #259): default-path `klt` argv+cwd fixture, target argv, write-mode refusals, `--routed` alias, and the explicit empty-operand refusal on every driver incl. write modes (issue #370). Stubs `klt`/`openroad`/`yosys` on `PATH` — needs no klt, PDK or network (run manually: `./flow/test_signoff_target.sh`) | `signoff.yml` |
 | `layout_routed.sh`, `layout_routed_record.py`, `routed_checks.sh`, `routed_pitch.py` | `layout/experimental/` composed-tile canary (EXPERIMENTAL) | - |
 | `_report_trim.py` | shared driver of the `*_report_trim.py` scripts | - |
 | `audit-evidence.sh`, `audit_evidence.py` | `measurements/claim-traceability.md` audit | `flow-evidence.yml` |
 | `audit_sim_ledgers.py` | append-only guard for the `sim/*.txt` ledgers | `flow-evidence.yml` |
 | `check_status_claims.py` | README/framework-gaps status drift check | `flow-evidence.yml` |
 | `gen_bitstream_format.py` | `design/bitstream-format.md` drift check | `flow-evidence.yml` |
+| `def_to_netlist.py`, `test_def_to_netlist.py` | `layout/logic_tile.asbuilt.v`: signal-only Verilog recovered from the routed `layout/logic_tile.def` (no PDK, SDF or klt needed); `--check` fails on drift (issue #358) | `flow-evidence.yml` |
+| <a name="tile-functional-verification"></a>`tile-functional-verification.sh`, `tile_sdf_probe_gate.py` | Runs the four `sim/tb_logic_tile.v` checks from `sim/cocotb/test_logic_tile.py` on `layout/logic_tile.asbuilt.v` with `klt functional-verification` 0.9.1, first at zero delay and then with SDF annotation. Checks `$PDK_ROOT` then `klt pdk find` for `sky130_fd_sc_hd` models whose two file hashes match `flow/tool_versions.sh`. Keeps bare names for the result and log artifacts, drops their digests and scope, zeroes each test’s `real_time_s` and makes the SDF path repo-relative. Check mode diffs the results against `logic_tile.fv-zero-delay.json` and `logic_tile.fv-sdf.json` in `measurements/timing-characterization/`. `--update` rewrites both. Issue #360 cites the annotated envelope for T1 item 7, with BEL-level coverage only. See the [issue #359 record](../measurements/timing-characterization/records/20261121-183351-787c7ca.md) and the [cocotb tile regression](../sim/README.md#cocotb-tile-regression-zero-delay-vs-sdf-annotated-issue-359). Because those four checks pass identically on both legs, the driver then runs the SDF settle-time probe `sim/cocotb/test_logic_tile_sdf_probe.py` on the same two requests and commits `logic_tile.sdf-probe-zero-delay.json` / `logic_tile.sdf-probe-sdf.json` beside the pair; `tile_sdf_probe_gate.py` refuses a missing or malformed reading and requires the annotated leg to settle at least 0.1 ns later on both probed paths (issue #382; regression: `test_tile_sdf_probe_gate.py`). | `flow-evidence.yml` (the gate’s unit test only; the cocotb runs are not run in CI) |
+| `fabric_bitstream.sh` | multi-tile 2x2 fabric bitstream replay: `sim/bitstream/fabric_2x2/` goldens, `sim/fabric_bitstream_results.txt` (EXPERIMENTAL, issue #355; see `sim/README.md`); run by `bitstream.sh` | `fabulous-nextpnr.yml` |
+| `functional-verification.sh` | `signoff/item-5-functional-verification.json`: `klt functional-verification` of `sim/cocotb/test_bitstream_fabric.py` over the committed `sim/bitstream/*.bin` (issue #228) | - |
+| `_modload.py` | shared `load_module(name, path)` helper for the `flow/` scripts and their unit tests (imported by e.g. `_stream_gen.py`, `pin_experiment.py`) | `gate-sim.yml` (every file under `flow/` and `sim/` triggers it, issue #442); `fabulous-nextpnr.yml` with its callers |
+| `_stream_gen.py` | shared scaffolding of the frame-stream generators `ctrl_route.py`, `output_route.py`, `route_diag.py`, `lut_basis.py` and `route_diag_negative.py` | `gate-sim.yml` (every file under `flow/` and `sim/` triggers it, issue #442); `fabulous-nextpnr.yml` with its callers |
 
 ## Toolchain versions
 
@@ -86,11 +101,12 @@ successor records
 - the sanitized SPEF `logic_tile.spef`.
 
 Record:
-`measurements/timing-characterization/records/20261008-234741-dc615b4.md`.
+`measurements/timing-characterization/records/20261027-201500-9111a08.md`
+(issue #228, klt 0.8.0; supersedes `20261008-234741-dc615b4`).
 
 | Tool | Version |
 |------|---------|
-| `klt` (klayout-tools) | `0.7.0+g6fd0278268cc` (`RECORDED_STA_KLT_VERSION`) |
+| `klt` (klayout-tools) | `0.8.0` (`RECORDED_STA_KLT_VERSION`; PyPI `klayout-tools==0.8.0`) |
 | OpenROAD | `26Q3-1510-g6cb3f2b704` (`RECORDED_STA_OPENROAD_VERSION`; image pinned by digest in the host wrapper) |
 
 This was a deliberate design-flow upgrade. Only a `klt sta` that emits
@@ -107,6 +123,10 @@ lineage. Measured drift against the 0.5.0 lineage:
   against ADR-0003's figure of record;
 - every verdict is unchanged.
 
+Issue #228 re-ran the sweep under `klayout-tools==0.8.0`: no metric or verdict
+moved; only `schema_version`, the SPEF `*VERSION` header (and so `spef_sha256`)
+and fields the 0.8.0 response adds changed (record `20261027-201500-9111a08`).
+
 `flow/sta-sweep.sh` prints its banner against this pair.
 
 **Recorded LVS toolchain** (issue #69). This produced the committed
@@ -114,7 +134,7 @@ lineage. Measured drift against the 0.5.0 lineage:
 
 | Tool | Version |
 |------|---------|
-| `klt` (klayout-tools) | `0.7.0+g4cbdfa769875` (`RECORDED_LVS_KLT_VERSION`; PyPI `klayout-tools==0.7.0`) |
+| `klt` (klayout-tools) | `0.8.0` (`RECORDED_LVS_KLT_VERSION`; PyPI `klayout-tools==0.8.0`) |
 | OpenROAD (reference-netlist regeneration only) | `26Q3-1510-g6cb3f2b704` |
 
 Bump rule, as for the STA pin: a deliberate design-flow upgrade, pinned
@@ -128,10 +148,40 @@ and `layout/logic_tile.gds` stayed byte-identical. ERC and PAR keep
 their own lineages (`provenance.klt_version` in the ERC report;
 `RECORDED_KLT_VERSION` for PAR). Reproduce in a throwaway env without
 touching the host klt:
-`uvx --from "klayout-tools==0.7.0" klt ...`, or put that klt first on
-`$PATH` and run `./flow/lvs.sh`. `flow/lvs.sh` prints its klt banner
+`uvx --from "klayout-tools==0.8.0" klt ...`, or put that klt first on
+`$PATH` and run `./flow/lvs.sh` (with `PDK_ROOT=~/.volare PDK=sky130A` on a host
+whose default PDK root resolves a different revision than `RECORDED_PDK_VERSION`). `flow/lvs.sh` prints its klt banner
 against this value. The `flow/layout.sh` it calls prints its own banner
 against `RECORDED_KLT_VERSION`, and that one warns.
+
+**0.8.0 (issues #227, #228).** The signoff grader moved to
+`klayout-tools==0.8.0` in #227. #228 re-ran the LVS and STA evidence under it
+and moved `RECORDED_LVS_KLT_VERSION` and `RECORDED_STA_KLT_VERSION`
+accordingly. `./flow/lvs.sh` under 0.8.0 reports `status: match` and
+`power_connectivity.status: match` with top-level pin anchoring on
+(`topology.top_level_pins_anchored`, 94 pins, no `hints.rejected`); the
+`status: mismatch` with 28 `hints.rejected` seen in #227 did **not**
+reproduce against the committed GDS with the recorded PDK
+(`PDK_ROOT=~/.volare PDK=sky130A`). `RECORDED_KLT_VERSION` (layout/PAR/ERC/DRC
+lineage) is **not** moved: `flow/layout.sh` under 0.8.0 does not reproduce the
+committed GDS or routed DEF, so those artifacts were not regenerated.
+Issue #245 measured that drift: against the committed klt-0.5.0 layout, a
+check-mode `flow/layout.sh` run is **physical**, not cosmetic (45 of 47 logic
+cells and all 137 nets differ, independent of the PDK revision), though every
+verdict in `par.json` still passes. See
+`measurements/layout-reproducibility/records/20261107-213000-9e83907.md`.
+Issue #252 then re-ran that regeneration under the **pinned `0.8.0` release**
+and measured it: the regenerated layout is DRC-, LVS- (including power
+connectivity) and ERC-clean and setup/hold-clean at all 18 corners, with the
+binding setup corner still `ss_n40C_1v28` and its SPEF WNS moving
+15.2145 -> 15.0971 ns (-117.4 ps). An **observation only** -- no spec row,
+decision record or `signoff/` pin changes, and nothing under `layout/` was
+regenerated or committed. See
+`measurements/layout-reproducibility/records/20261114-043307-515714f.md`,
+which also lists what a full re-stamp would have to regenerate.
+Item 5's functional-verification envelope comes from
+`flow/functional-verification.sh` (cocotb, run as
+`uvx --from "klayout-tools[functional-verification]==0.8.0" klt`).
 
 `flow/layout.sh`, `flow/sta-sweep.sh` and `flow/sdf-resim.sh` all source
 `flow/tool_versions.sh` and print the installed `klt`/OpenROAD versions at
@@ -172,6 +222,26 @@ double-check on top of the in-artifact pins and the stated pin for the
 ERC claim. T1 checklist item 9 ("every claimed measurement has a
 committed testbench and a pinned PDK version") is what this is for; the
 full claim-by-claim walk is `measurements/claim-traceability.md`.
+
+**The two LVS reports** (`layout/logic_tile.lvs.json`,
+`layout/experimental/logic_tile_routed.lvs.json`) pin `open_pdks f6eeac7d` under
+[ADR-0008](../spec/decisions/0008-lvs-reports-pdk-revision.md), so their check
+mode reports a `provenance.pdk` difference on the recorded revision.
+
+**The one deliberate exception (issue #117):** the composed-tile
+path-identity evidence under
+`measurements/timing-characterization-experimental/path-identity/` and its
+record pin `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` -- the ciel
+install the fleet moved to (2am#4541) and the only sky130A deck on the Spot
+heavy image, where that measurement has to run because no worker may run
+OpenROAD; the volare `c6d73a35…` build is no longer fetchable.
+`flow/audit_evidence.py`'s `ALLOWED_PDK_DRIFT` admits exactly those paths at
+exactly that revision, and the two `*.sta.json` reports only while every
+corner's `deck.content_hash` equals the committed `c6d73a35` envelope's --
+the 18 `sky130_fd_sc_hd` liberty files are byte-identical between the two
+builds, so the timing decks are the pinned ones by content. Bumping
+`RECORDED_PDK_VERSION` is a repo-wide re-stamp and stays a separate
+decision.
 
 **Known drift (issue #23, unverified byte-level root cause):** running
 check mode against `klt 0.4.0` instead of the recorded toolchain has been
@@ -238,9 +308,14 @@ toolchain, so it is exactly reproducible on a stock runner and fails on a
 drifted claim or pinned script hash (the #53 failure mode). Other workflows:
 `signoff.yml` (manifest re-grade), `rtl-sim.yml` (Icarus testbenches),
 `gate-sim.yml` (issues #130, #189: zero-delay gate-level re-sims on pull
-requests; runs `flow/gate-sim-bitstream.sh --negative`,
+requests touching anything under `flow/`, `sim/`, `design/rtl/`,
+`layout/experimental/` or `measurements/timing-characterization/`, or
+`design/fabulous/tb_configmem_equiv.v` -- the directory form, so every helper
+these scripts load from `flow/` or `sim/` triggers the lane without an entry
+of its own (issue #442); runs `flow/gate-sim-bitstream.sh --negative`,
 `flow/gate-sim-routed.sh`, `flow/test_gate_sim_verdict.sh`,
-`flow/test_sim_budget.sh`, `flow/test_route_diag_negative.py` and
+`flow/test_sim_budget.sh`, `flow/test_gate_sim_retry.sh`,
+`flow/test_route_diag_negative.py` and
 `flow/test_gate_route_diag.sh`; EXPERIMENTAL, functional only, see below),
 `fabulous-nextpnr.yml` (G1 logs, plus the generated-versus-repository
 replay: `flow/fabulous.sh` runs `flow/generated_tile_replay.sh`, which replays
@@ -318,7 +393,8 @@ are in `sim/README.md`, evidence in `sim/generated_tile_replay.txt`.
 
 Runs `flow/fabulous.sh` (with `FABULOUS_SKIP_TILE_REPLAY=1`: only the model is
 needed, so the integrated replay above is skipped there), then pinned yosys + `nextpnr-generic --uarch fabulous`
-(YosysHQ OSS CAD Suite tarball, sha256-verified, unpacked into the untracked
+via the shared installer `flow/install_oss_cad_suite.sh` (YosysHQ OSS CAD
+Suite tarball, sha256-verified, unpacked into the untracked
 `flow/build/oss-cad-suite/`; pins in `flow/tool_versions.sh`) on
 `design/fabulous/nextpnr/top.v`, and diffs the normalized log against the
 committed `design/fabulous/nextpnr.log` (`--update-log` rewrites it). Needs
@@ -350,6 +426,28 @@ simulated against an independent oracle; any deviation from the recorded
 `sim/bitstream/corpus/`; `--append-record FILE` appends a dated record. Needs
 the `flow/nextpnr.sh` prerequisites plus Icarus Verilog. See
 `design/fabulous/corpus/README.md`.
+
+### `flow/blinky.sh` - the one-command blinky demo (issue #324)
+
+Takes `design/fabulous/nextpnr/blinky.v` (a one-bit divider: after a
+synchronous reset the output toggles on every rising edge with `en` held high,
+so the blink period is two input clocks) from RTL to a simulated blink in one
+command: the pinned OSS CAD Suite is installed by the shared
+`flow/install_oss_cad_suite.sh` *before* `flow/fabulous.sh` (FABulous shells
+out to yosys -- the CI workflow's order, so a clean checkout with an empty
+`flow/build/` works), the harness pad
+overlay is applied, yosys + `nextpnr-generic --uarch fabulous` map the design
+at a fixed recorded seed, `flow/fasm_to_bitstream.py` freezes the spec
+snapshot (byte-checked against the committed `sim/bitstream/` copies) and
+assembles the FASM into a frame stream (byte-compared with FABulous
+`bit_gen genBitstream`), and `sim/tb_logic_tile_bitstream.v` runs
+`+design=blinky` with `+mutate`. Exits 0 only on the bench's terminal PASS
+line (`flow/gate_sim_verdict.sh` PASS/FUNC_FAIL/INFRA classifier under the
+`SIM_TIMEOUT_SECONDS` budget) with the cfg cross-check (sim loader == python
+decoder == recorded cfg) agreeing. EXPERIMENTAL single-LOGIC4 harness. Needs
+the `flow/nextpnr.sh` prerequisites, `uv` and `timeout`. The pinned OSS CAD
+Suite provides Icarus Verilog. The measured wall clock and tool versions are
+in `README.md`'s quick start.
 
 ### `flow/synth.sh` — generic-cell netlist (T1 item 1 follow-up)
 
@@ -428,7 +526,12 @@ The `klt.place_and_route.request/1` document submitted to `klt
 place-and-route` is generated by `flow/par_request.py`, shared with
 `flow/sdf-resim.sh` below — both scripts describe the *same* run (issue
 #44), so the request body is single-sourced there rather than duplicated as
-a second hand-written heredoc; see that script's own header comment.
+a second hand-written heredoc; see that script's own header comment. The
+`klt.synthesize.request/1` document feeding it is single-sourced the same
+way, in `flow/synth_request.py` (issue #261, shared also with
+`flow/layout_routed.sh`), and the `.klt/<stage>/` artifact path resolver
+all four layout-family scripts share is the sourced helper
+`flow/klt_artifact.sh` — same rationale, one divergence path fewer.
 
 Running:
 
@@ -489,8 +592,9 @@ do not claim.
 Additive sibling of `flow/layout.sh` for the composed tile
 `design/rtl/logic_tile_routed.v` (4x `lut4_slice` + generated
 `logic_tile_switch_matrix`, flat 158-bit `cfg`). It reuses
-`flow/par_request.py`, `flow/par_report_trim.py` and
-`flow/gds_canonicalize.py`, but has its own build directory
+`flow/synth_request.py`, `flow/par_request.py`, `flow/klt_artifact.sh`,
+`flow/par_report_trim.py` and `flow/gds_canonicalize.py`, but has its own
+build directory
 (`flow/build/routed/`) and artifact namespace (`layout/experimental/`); the
 BEL-only `flow/layout.sh`, `layout/logic_tile.*` and the signoff pins are
 untouched.
@@ -547,6 +651,18 @@ Running:
                           # Run this (and commit the result) after an
                           # intentional layout change (i.e. after
                           # `flow/layout.sh --update`).
+./flow/drc.sh --target <dir>
+                          # rerun DRC against <dir>/logic_tile.gds -- a
+                          # layout outside layout/ (a regenerated one under
+                          # flow/build/, say), issue #259. Strictly
+                          # read-only: it never writes committed evidence
+                          # (refuses --update, skips the committed-report
+                          # diff and the `klt drc --check` cross-check --
+                          # they have no committed counterpart), writes the
+                          # trimmed report into flow/build/ only, prints
+                          # where it landed, and exits 0 on a clean result.
+                          # `--target <repo>/layout` is the default spelled
+                          # explicitly. Regression: flow/test_signoff_target.sh.
 ```
 
 Requires `klt` (klayout-tools) on `PATH`, plus a resolvable sky130A PDK
@@ -592,10 +708,17 @@ match`, fresh, engine named."*
 `sky130_fd_sc_hd`-built layout, so this uses `klt lvs`'s documented
 "Digital gate-level LVS" path instead (`reference.form =
 "gate-level-verilog"`, `docs/cli/lvs.md`): the layout side is `klt extract
---abstract-cells 'sky130_fd_sc_hd__*' --def-net-names` against
+--abstract-cells 'sky130_fd_sc_hd__[!f]*' --def-net-names` against
 `layout/logic_tile.gds`, and the reference side is `klt place-and-route`'s
 own as-built `verilog_path` netlist from the *same* synthesize +
-place-and-route run (`flow/layout.sh`).
+place-and-route run (`flow/layout.sh`). That extraction pattern is the
+literal argument `flow/lvs.sh` passes (`flow/test_signoff_target.sh`'s
+default and target cases assert it, so copy it verbatim): `[!f]*` rather
+than `*` keeps the physical-only `sky130_fd_sc_hd__fill_*` filler cells out
+of the abstraction, because `klt place-and-route`'s as-built netlist never
+emits them and a layout-side cell with no reference-side counterpart is a
+`topology` mismatch, not a connectivity defect. The full rationale sits
+beside the `klt extract` invocation in `flow/lvs.sh`.
 
 **Why the same run, not the committed GDS as some independent artifact** (a
 real, live finding from building this evidence): re-running
@@ -644,12 +767,27 @@ Running:
                           # layout/logic_tile.lvs.json; GDS/DEF/par report
                           # untouched. For a klt change to the compare
                           # itself (issue #69).
+./flow/lvs.sh --target <dir>
+                          # run the same LVS against <dir>/logic_tile.gds
+                          # instead of the committed GDS (issue #259). The
+                          # reference netlist is still regenerated from this
+                          # checkout's RTL exactly as in check mode. Strictly
+                          # read-only: it never writes committed evidence
+                          # (refuses --update and --update-report, skips the
+                          # committed-report diff), writes the trimmed report
+                          # into flow/build/lvs/ only, prints where it
+                          # landed, and exits 0 on a "match".
+                          # `--target <repo>/layout` is the default spelled
+                          # explicitly. Regression: flow/test_signoff_target.sh.
 ```
 
 Every mode refuses a report whose `power_connectivity.status` is not
 `"match"` (issue #69). Under klt `>= 0.6.0`, stage artifacts land in
-`.klt/<stage>/run-<id>/`; `flow/lvs.sh` and `flow/layout.sh` fall back to
-the newest `run-*` copy, as `flow/sdf-resim.sh` already did.
+`.klt/<stage>/run-<id>/`; `flow/lvs.sh`, `flow/layout.sh`,
+`flow/sdf-resim.sh` and `flow/layout_routed.sh` all resolve that through
+the one shared `flow/klt_artifact.sh` helper (issue #261), so the reference
+and regenerated sides of a compare can never select different runs'
+artifacts.
 
 Requires everything `flow/layout.sh` requires (`klt`, a native `yosys`
 build, `openroad`, a resolvable sky130A PDK); LVS itself runs fully
@@ -661,16 +799,14 @@ local `openroad` installs are thin Docker wrappers that only mount
 shell, even when `klt pdk find` itself resolves the PDK fine via a
 different search path.
 
-**Friction encountered — escaped identifiers.** This design's
-`generate`-block RTL (`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`)
-produces an as-built netlist whose internal net/instance names are
-Verilog *escaped* identifiers containing `[`, `]`, `.`, `/` — a real `klt
-lvs` parsing gap in its `reference.form = "gate-level-verilog"` converter,
-filed generically as
-[`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371).
-`flow/sdf_sanitize_names.py` works around this with a
-connectivity-preserving, name-only rewrite before handing the netlist to
-`klt lvs`. `flow/lvs_declared_pins.py` derives the layout side's `--pins`
+**Escaped identifiers.** This design's `generate`-block RTL
+(`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`) produces an as-built
+netlist whose internal net/instance names are Verilog *escaped* identifiers
+containing `[`, `]`, `.`, `/`. Both LVS flows hand that netlist to `klt lvs`
+unmodified. The rename pass that used to work around
+[`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371)
+was removed once the gap was fixed upstream (issue #216).
+`flow/lvs_declared_pins.py` derives the layout side's `--pins`
 allow-list from the same as-built netlist's own port declarations, since a
 flat `klt extract` promotes every DEF-recovered internal net name to a
 top-level pin by default. `flow/lvs_report_trim.py` strips local-path and
@@ -750,6 +886,17 @@ Running:
 ./flow/erc.sh --update   # rerun and overwrite the committed report (run
                           # after ./flow/layout.sh --update, or after any
                           # supply-spec edit).
+./flow/erc.sh --target <dir>
+                          # rerun ERC against <dir>/logic_tile.gds instead
+                          # of the committed GDS (issue #259). Strictly
+                          # read-only: it never writes committed evidence
+                          # (refuses --update, skips the committed-report
+                          # diff -- no committed counterpart), writes the
+                          # trimmed report into flow/build/ only, prints
+                          # where it landed, and exits 0 on a 0-findings
+                          # result. `--target <repo>/layout` is the default
+                          # spelled explicitly. Regression:
+                          # flow/test_signoff_target.sh.
 ```
 
 Requires only `klt`, `python3` and a resolvable sky130A PDK rev on `$PATH`
@@ -803,6 +950,22 @@ Running:
                                 # per-corner reports (then add a new record
                                 # under
                                 # measurements/timing-characterization/records/)
+./flow/sta-sweep.sh --target <dir>
+                                # same sweep against <dir>/logic_tile.{gds,def}
+                                # -- a layout outside layout/ (a regenerated
+                                # one, issue #259). Strictly read-only: it
+                                # never writes committed evidence (refuses
+                                # --update, skips every committed-copy diff),
+                                # writes the trimmed reports into
+                                # flow/build/sta_target/ only, prints where
+                                # they landed, and exits 0 when the
+                                # measurement passed its gates (the envelope
+                                # gate runs with --observation, like
+                                # --routed's). `--target <repo>/layout/
+                                # experimental` is the exact alias of
+                                # `--routed`; `--target <repo>/layout` is the
+                                # default spelled explicitly. Regression:
+                                # flow/test_signoff_target.sh.
 ```
 
 Requires `klt` and `openroad` on `PATH` plus a resolvable sky130A PDK.
@@ -863,7 +1026,7 @@ generically:
   Measured here: 40 of 152 `*D_NET` blocks, including every net on the
   critical path. Same family as
   [`#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371), the
-  LVS-side gap `flow/sdf_sanitize_names.py` already works around.
+  LVS-side gap klayout-tools#1371 covered, since fixed upstream.
 - [`klayout-tools#1624`](https://github.com/2AMLogic/klayout-tools/issues/1624)
   — `klt sta` reported `spef_annotation.annotation_complete: true` for a
   SPEF whose annotation OpenSTA's `read_spef` then discarded entirely,
@@ -920,7 +1083,10 @@ The follow-on named above. `flow/sdf-resim.sh` re-runs the same synthesize +
 place-and-route request `flow/layout.sh` uses — both build their
 `klt.place_and_route.request/1` document from the single shared
 `flow/par_request.py` (issue #44), so this and `flow/layout.sh` cannot
-silently diverge on the request they submit — adding `post_route_spef` +
+silently diverge on the request they submit — and their
+`klt.synthesize.request/1` document from the shared `flow/synth_request.py`
+(issue #261), so the synthesis netlists cannot diverge either — adding
+`post_route_spef` +
 `post_route_sdf` (klayout-tools issue #1002) so that run's own post-route
 `read_spef` OpenSTA session also writes a real IEEE-1497 SDF —
 `measurements/timing-characterization/logic_tile_route.sdf` (canonicalized:
@@ -949,14 +1115,50 @@ to a minimal, from-scratch, non-sky130 15-line reproduction (any
 `[`/`]`, independent of file size) and confirmed reproducing identically
 through `klt functional-verification`'s own `options.sdf` path, not just
 this repo's hand-wired mechanism — filed generically as
-[klayout-tools#1890](https://github.com/2AMLogic/klayout-tools/issues/1890) (closed 2026-09-16, but only as a fail-loud guard in klt v0.6.0 -- re-tried 2026-10-08 under #72, still blocked; the remaining gap is [klayout-tools#2897](https://github.com/2AMLogic/klayout-tools/issues/2897)). Note: klt >= 0.6.0 also moved stage artifacts under `.klt/<stage>/run-<id>/`; `flow/sdf-resim.sh` resolves both layouts, but under klt 0.6.0 / OpenROAD 26Q3-1510 its DEF-reproducibility gate fails (toolchain drift, see record `20261008-233733-23e6b5e`).
-Issue #213 tried the rename workaround: `flow/sdf_sanitize_names.py` rewrites
-the routed netlist and the SDF with one injective name map (checked by
-inverse round-trip), and `vvp` then no longer aborts. It is not wired into
-`sdf-resim.sh` (pinned, #162): the DEF gate still fails on the current
-toolchain, and an exploratory annotated run left 28 of 179 port-sourced
-`INTERCONNECT` entries unapplied, so item 7 stays uncited. See record
-`20261017-sdf-sanitize-d811bcd`.
+[klayout-tools#1890](https://github.com/2AMLogic/klayout-tools/issues/1890) (closed 2026-09-16, but only as a fail-loud guard in klt v0.6.0 -- re-tried 2026-10-08 under #72, still blocked) and its successor gap [klayout-tools#2897](https://github.com/2AMLogic/klayout-tools/issues/2897) (**closed upstream on 2026-10-18** via [klayout-tools#3293](https://github.com/2AMLogic/klayout-tools/pull/3293), which has `klt` rewrite escaped-divider instance names to plain identifiers in build-directory copies of the SDF and of each source that declares them, reported in a new `environment.sdf.renamed` field; first contained in tag `v0.8.0`, which the pinned grader `0.9.1` postdates; the `v0.8.0` GitHub Release, published 2026-11-15, carries the note). Note: klt >= 0.6.0 also moved stage artifacts under `.klt/<stage>/run-<id>/`; `flow/sdf-resim.sh` resolves both layouts, but under klt 0.6.0 / OpenROAD 26Q3-1510 its DEF-reproducibility gate fails (toolchain drift, see record `20261008-233733-23e6b5e`).
+Issue [#213](https://github.com/2AMLogic/sky130-fpga/issues/213) tried the
+rename workaround: `flow/sdf_sanitize_names.py` rewrites the routed netlist and
+the SDF with one injective name map (checked by inverse round-trip). That
+workaround is now superseded and the script is retired: it was never wired
+into `sdf-resim.sh`, and the escaped-divider rename shipped in `klt` v0.8.0
+([klayout-tools#3293](https://github.com/2AMLogic/klayout-tools/pull/3293))
+performs the rename today. It stays checked in only as the harness of the
+append-only record
+[`20261017-sdf-sanitize-d811bcd`](../measurements/timing-characterization/records/20261017-sdf-sanitize-d811bcd.md),
+which pins its SHA-256; its unit test still runs in `flow-evidence.yml`.
+**Item 7 is `met` since #360, but not through this script.** It is cited on
+the paired BEL-level `logic_tile` cocotb suite of #359
+(`./flow/tile-functional-verification.sh`, record
+[`20261121-183351-787c7ca`](../measurements/timing-characterization/records/20261121-183351-787c7ca.md)),
+which runs the four `tb_logic_tile.v` checks on the as-built netlist of the
+committed geometry (`layout/logic_tile.asbuilt.v`, #358) at zero delay and
+with the committed SDF back-annotated through `klt functional-verification`'s
+`options.sdf` (`environment.sdf.annotated: true`; partial annotation,
+BEL-level coverage -- `signoff/README.md`, item 7). Two blockers still hold
+this script's own annotated leg, not re-recorded since. **(a) The
+annotation is only partial.** With the rename workaround applied `vvp` no
+longer aborts, but 28 of 179 `INTERCONNECT` entries -- every one sourced at a
+top-level input port (`in[N]`, `ce[N]`) -- are rejected (record
+[`20261017-sdf-sanitize-d811bcd`](../measurements/timing-characterization/records/20261017-sdf-sanitize-d811bcd.md);
+the cause was isolated afterwards by
+[#250](https://github.com/2AMLogic/sky130-fpga/issues/250), record
+[`20261114-sdf-port-interconnect-564db73`](../measurements/timing-characterization/records/20261114-sdf-port-interconnect-564db73.md)),
+and the matching upstream defect is still **open** as
+[klayout-tools#5002](https://github.com/2AMLogic/klayout-tools/issues/5002)
+(`vvp` aborts in `vpi_scan` on a flat post-route SDF, filed 2026-11-05,
+successor to the `not_planned` klayout-tools#3740), whose own A/B isolates
+top-level-port `INTERCONNECT` entries -- the same shape. **(b) The
+characterized geometry no longer reproduces on the current toolchain**, so an
+annotated run today would not be on the geometry that was characterized: record
+[`20261107-213000-9e83907`](../measurements/layout-reproducibility/records/20261107-213000-9e83907.md)
+measured that under the host's development build (klt
+`0.9.2.dev246+g2faba5dec206`, **not** the pinned release), and record
+[`20261114-043307-515714f`](../measurements/layout-reproducibility/records/20261114-043307-515714f.md)
+confirmed it under the pinned `klayout-tools==0.8.0` -- that regenerated layout
+is DRC-, LVS- and ERC-clean and setup/hold-clean at all 18 corners, but it
+still does not reproduce the committed klt-0.5.0 GDS/DEF.
+[#162](https://github.com/2AMLogic/sky130-fpga/issues/162) and
+[#213](https://github.com/2AMLogic/sky130-fpga/issues/213) track this.
 Not worked around with a fabricated SDF or a faked result:
 `flow/sdf-resim.sh` re-attempts this leg every run and treats *reproducing
 the cited crash* as the expected, checked-in outcome — a clean pass, a
@@ -981,12 +1183,14 @@ Requires `klt`, `openroad`, a native `yosys` build, a resolvable sky130A PDK,
 **and Icarus Verilog 13.0+** for the gate-level legs (`options.sdf`'s own
 documented minimum, for `-ginterconnect`) — a separate, newer requirement
 than `sim/run.sh`'s plain RTL-level regression. See `resolve_icarus13()` in
-the script for how a non-default install location (`$ICARUS13_BIN_DIR`) is
-resolved. `sim/tb_lut4_slice.v` is not attempted: `lut4_slice` has no
-independently placed-and-routed layout of its own (only as a sub-instance
-flattened inside the routed `logic_tile`), so a literal gate-level re-run of
-that testbench would need a new physical-design artifact — out of scope
-here; see `spec/framework-gaps.md` G4 and `sim/README.md`.
+`flow/tool_versions.sh` (the one resolver `sim/sdf_port_interconnect/run.sh`
+shares, issue #443) for how a non-default install location
+(`$ICARUS13_BIN_DIR`) is resolved. `sim/tb_lut4_slice.v` is not attempted:
+`lut4_slice` has no independently placed-and-routed layout of its own (only
+as a sub-instance flattened inside the routed `logic_tile`), so a literal
+gate-level re-run of that testbench would need a new physical-design
+artifact — out of scope here; see `spec/framework-gaps.md` G4 and
+`sim/README.md`.
 
 Full method, provenance and result:
 `measurements/timing-characterization/records/20260915-133517-234b13b.md`.
@@ -1106,7 +1310,7 @@ Runs the pinned `klt drc`, `klt extract` + `klt lvs`, and `klt erc` (existing
 `flow/erc_supply_spec.json`, unchanged) against the **committed**
 `layout/experimental/logic_tile_routed.gds` and its committed as-built
 netlist, reusing `flow/drc_report_trim.py`, `lvs_report_trim.py`,
-`erc_report_trim.py`, `sdf_sanitize_names.py`, `lvs_declared_pins.py`,
+`erc_report_trim.py`, `lvs_declared_pins.py`,
 `pdk_root.sh` and `tool_versions.sh` (no copies). It never regenerates the
 layout. `flow/routed_pitch.py` additionally extracts the DEF track pitch,
 routed segments/length per layer, via counts and utilization.
@@ -1131,7 +1335,9 @@ and 18 ratified corners as the BEL-only sweep above, re-targeted with
 `layout/experimental/logic_tile_routed.{def,gds}`; results land in
 `measurements/timing-characterization-experimental/` (see its README for what
 is and is not claimed), and the BEL-only paths, requests and gate are
-unchanged. Differences, all additive and only active under `--routed`:
+unchanged. `--target <repo>/layout/experimental` (issue #259) selects the
+same configuration -- the two spellings are the exact same target. Additive
+differences, only active under `--routed`:
 
 - `input_delay_ns`/`output_delay_ns` = 0 are added to every `klt sta`
   request, otherwise port-to-port paths are unconstrained.
@@ -1150,6 +1356,33 @@ only the committed experimental DEF/GDS and does not re-run synthesis or
 place-and-route (`flow/layout_routed.sh` owns those; its artifacts already
 include the DEF and GDS the SPEF is extracted from, so no SPEF step was needed
 there).
+
+### `flow/sta_path_identity.py` — EXPERIMENTAL composed-tile binding-path identity (G4, issue #117)
+
+Answers the question the `--routed` sweep leaves open -- which path binds: a
+quasi-static `cfg[...]` input timed as if it toggled, or a datapath -- by
+timing the committed composed-tile geometry twice at the same 18 corners and
+reading klt's `worst_setup_path` / `worst_hold_path` identity: once exactly
+as `sta-sweep.sh --routed` times it, once with every `cfg[...]` input excluded
+through `constraints.false_path_from` (klayout-tools#2968, first in klt
+v0.9.0). Both requests name the 16 `*_out` track outputs in
+`constraints.report_ports`, so they differ in one field only. The DEF is the
+same `def-sanitize-hier` rewrite and the SPEF the committed one, so the
+parasitics are pinned by committed bytes and shared with the record this one
+answers.
+
+`klt sta` is OpenROAD, which a fleet worker cannot run, so the measurement is
+fleet-routed (2am#6548): `stage` builds the `repo-script` tarball (the
+sanitized DEF, the committed SPEF, the two requests, a pruned sky130A deck cut
+from the host's install, and `flow/sta_path_identity_job.py`) and prints the
+submit command; the shard runs the two requests on the Spot heavy image;
+`summarize` gates the collected responses (18 corners, constrained, complete
+annotation, path identity `ok` and consistent with the aggregate, the
+exclusion echoed exactly), trims them the way `sta_report_trim.py` trims the
+envelope and writes
+`measurements/timing-characterization-experimental/path-identity/`; `table`
+reprints the record's per-corner table from `summary.json`. `sta-sweep.sh`
+itself is unchanged. Regression: `test_sta_path_identity.py`.
 
 ### `flow/check_status_claims.py` — README/framework-gaps status drift check (issue #125)
 
@@ -1228,13 +1461,18 @@ EXPERIMENTAL)".
 
 ### `flow/gate_route_diag.sh` - EXPERIMENTAL route-diagnostic gate replay (issue #189)
 
-A sourced helper, not a command: `flow/gate-sim-bitstream.sh` sources it to
+A sourced helper, not a command (`flow/route_diag_helpers.sh` must be sourced
+first): `flow/gate-sim-bitstream.sh` sources it to
 replay the three route diagnostic suites (`flow/route_diag.py` ->
 `sim/tb_route_diag.v`, `flow/ctrl_route.py` -> `sim/tb_ctrl_route.v`,
 `flow/output_route.py` -> `sim/tb_output_route.v`) against the synthesized
-netlist, with each suite's own generator, bench and oracle, coverage checked
-against that suite's own manifest, and (with `--negative`)
-one legal-other-source negative control per suite built by
+netlist, with each suite's own generator, bench and oracle, coverage checked as
+the suite's required set at its absolute size (64 / 20 / 112 from `RD_COUNT` in
+`flow/route_diag_helpers.sh`, never re-derived from the manifest: the report
+must list each route once with no `INCOMPLETE` entry, match the bench's full
+summary line `RD_SUMMARY` in `flow/route_diag_helpers.sh`, and agree with the
+`required.txt` manifest, which the case list must cover once), and (with
+`--negative`) one legal-other-source negative control per suite built by
 `flow/route_diag_negative.py`. Zero-delay, observation-only, functional only,
 experimental same-index hardware. Inputs are the caller's `REPO_ROOT`,
 `BUILD_DIR`, `NETLIST`, `CELL_DIR`; there is no ledger of its own, the result

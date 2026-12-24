@@ -5,7 +5,6 @@ ConfigMem equivalence step.
 
     python3 flow/test_configmem_frames.py
 """
-import importlib.util
 import shutil
 import subprocess
 import sys
@@ -18,11 +17,7 @@ FIX = REPO / "sim" / "bitstream"
 sys.path.insert(0, str(REPO / "flow"))
 
 
-def _load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from _modload import load_module as _load  # noqa: E402
 
 
 M = _load("configmem_frames", REPO / "flow" / "configmem_frames.py")
@@ -119,6 +114,33 @@ class Malformed(unittest.TestCase):
 
     def test_short_payload(self):
         rejects(self, GOOD[:C.frame_off(0, 0) + 4 + 2], "truncated")
+
+
+class SharedReader(unittest.TestCase):
+    """The adapter and the strict decoder share one framing reader (issue #363):
+    every structural fault is rejected by both, each with its own error type."""
+
+    STRUCTURAL = ("truncated_mid_frame", "truncated_no_desync", "truncated_header",
+                  "empty", "bad_sync", "duplicate_frame", "two_strobes", "bad_column",
+                  "cap_column_data", "trailing_byte", "missing_frame")
+
+    def test_both_readers_reject_every_structural_fault(self):
+        for name, data in C.variants(GOOD).items():
+            if name not in self.STRUCTURAL:
+                continue
+            with self.subTest(name):
+                with self.assertRaises(M.FrameStreamError):
+                    M.frames(data, SNAP)
+                with self.assertRaises(M.f2b.BitstreamError):
+                    M.f2b.decode(data, SNAP)
+
+    def test_both_readers_reject_every_truncation_length(self):
+        for n in range(len(GOOD)):
+            with self.subTest(n):
+                with self.assertRaises(M.FrameStreamError):
+                    M.frames(GOOD[:n], SNAP)
+                with self.assertRaises(M.f2b.BitstreamError):
+                    M.f2b.decode(GOOD[:n], SNAP)
 
 
 class Cli(unittest.TestCase):

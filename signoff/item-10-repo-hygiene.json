@@ -3,13 +3,97 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 10,
-  "summary": "T1 item 10 repo hygiene: README.md, spec/tile-spec.md and LICENSE are committed and the signoff CI lane (.github/workflows/signoff.yml) re-grades this record on every push and PR. Binding covers the workflow file bytes only; README, spec and LICENSE are inspected but not hashed by this envelope.",
-  "source": ".github/workflows/signoff.yml",
+  "summary": "T1 item 10 (Repo hygiene): 9/9 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item-10-inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 9,
+    "passed_count": 9,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/fabulous-nextpnr.yml",
+        "passed": true,
+        "content_hash": "sha256:ca29d3d670d50a1bd13435115e05a76702b57e4c6cd20190912860d67b9b5e2d"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/flow-evidence.yml",
+        "passed": true,
+        "content_hash": "sha256:255a1a676536943a04af38bc8abf22a7e2d25dec19b40a63da6b26998a74d623"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/gate-sim.yml",
+        "passed": true,
+        "content_hash": "sha256:b24465852ec5c9908e629e60abe8c90b1ca24871d4564da3ebe65a862ba4c540"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/rtl-sim.yml",
+        "passed": true,
+        "content_hash": "sha256:ff26a9c54b8ca5f944e319bcaf6b7ae7400586a3fcebd922b0cee4c359a6b111"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/signoff.yml",
+        "passed": true,
+        "content_hash": "sha256:b04c7c6147346f0b9b85b9dc774431ff2faf4d181966bc28aaddb1af74888f67"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "content_hash": "sha256:38df3958d17fe1a810150c791be2dbedea4972fee4d9d01866c7a81e5b6fc634"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "spec/tile-spec.md",
+        "passed": true,
+        "content_hash": "sha256:c8db5409ba1f15b0f0bef8101131a589a8cf7bc90327bcea76841603f1420b67"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "status-claim-checker-tests",
+        "argv": [
+          "python3",
+          "-I",
+          "flow/test_check_status_claims.py"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ]
+  },
   "provenance": {
+    "klt_version": "0.9.1",
+    "klayout_version": null,
+    "pdk": null,
+    "deck": null,
     "input": {
-      "content_hash": "sha256:fea257901e3a2fd0db9cb50e163239cd33373917b65cb68b99f9824848f51102",
-      "path": "../.github/workflows/signoff.yml",
-      "role": "audited-artifact"
+      "path": {
+        "path": "signoff/item-10-inventory.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:6fe42c7a627141064db98d5361b531cfb728610484cbbd066377a2dc13b130d5"
     }
   }
 }

@@ -190,6 +190,16 @@ from a serialized bitstream:
 5. `+mutate`: every routing-select bit the FASM uses, and LUT bits 0 and 1 and
    `reg_sel` of every used BEL, are flipped one at a time in the loaded
    `cfg`; each flip must make the checks fail (a surviving flip fails the run).
+   The one exception (issue #342) is a flip the assembler has *proven*
+   redundant and recorded in the manifest as a `RED` line: original and
+   flipped mux encoding select two inputs that resolve, through the
+   configured pips, to the same physical driver (a BEL or pad output wire).
+   Such a flip is reported as `REDUNDANT` with its mux, bit and common
+   driver, counted separately in the PASS line (`..., N redundant`) and is
+   neither a detection nor a failure. Everything unproven -- an undriven or
+   ambiguously driven flipped input, a configured cycle, or a flipped
+   encoding with no input (the matrix drives 0) -- stays a strict `SURVIVED`.
+   BEL perturbation survivors are never exempt.
 6. Malformed streams (13 variants from `sim/bitstream_corrupt.py`: truncation at
    several points, bad sync, duplicate/extra strobe, bad column, set bits at
    unmapped positions or in CAP columns, missing frame, trailing data) must be
@@ -314,6 +324,14 @@ selects). Example: BEL A `INIT[0]` is `cfg[0]` = frame 4 bit 2 = position 130.
   logic input track (`dir` 0..3 = N,E,S,W, `idx` = track), `OUT` = a pad
   observes an output track, `LOOP` = a CAP loop-back from an output track to
   an input track; every other input track is a harness don't-care.
+* **Redundant select flips (issue #342).** `SEL` lists every used
+  routing-select cfg bit; a following `RED <bit> <mux> <src> <flipped src>
+  <driver>` line records a flip of `<bit>` the assembler proved redundant:
+  in the configured encoding `<mux>` selects `<src>`, the flip selects
+  `<flipped src>`, and both resolve through the configured pips to the same
+  physical `<driver>` (`<tile>.<wire>` of a BEL or pad output). The bench
+  reports such a flip as `REDUNDANT` instead of failing it; e.g.
+  `top_io_unused.wiring` has `RED 96 S1BEG1 LA_O E1END1 X1Y1.LA_O`.
 * Combinational (`FF = 0`) BELs with unconnected inputs rely on the
   constant-folded, replicated INIT of ADR-0005 (Proposed); the unused-track
   randomisation above is what exercises it.
@@ -323,6 +341,19 @@ selects). Example: BEL A `INIT[0]` is `cfg[0]` = frame 4 bit 2 = position 130.
 Recorded, append-only, in `sim/logic_tile_bitstream_results.txt`. Mapped
 designs: `top_io.v` (BELs A and D) and `top_reg.v` (BELs A and C; flop BEL A,
 data LUT BEL C); both route through the generated switch matrix.
+
+## Multi-tile 2x2 bitstream replay (issue #355, EXPERIMENTAL)
+
+`flow/fabric_bitstream.sh` (run by `flow/bitstream.sh`) generates a 2x2
+FABulous fabric (`design/fabulous/fabric_2x2.csv`), maps the cross-tile
+design `design/fabulous/nextpnr/cross_tile.v`, assembles a multi-tile stream
+with `flow/fasm_to_bitstream.py`, requires it to be byte-identical to
+FABulous's `bit_gen genBitstream`, and replays it through
+`sim/tb_fabric_bitstream.v` (96 checks). A one-bit perturbed stream
+(`perturbed.bin`) must fail with exactly 32 mismatches. Golden files are in
+`sim/bitstream/fabric_2x2/`. Single-tile outputs are unchanged. Stand-in
+switch matrix only: no timing claim and no ADR-0004/0005 conformance claim.
+Evidence: `sim/fabric_bitstream_results.txt` (append-only).
 
 ## Gate-level / SDF-annotated coverage (T1 item 7, issue #29)
 
@@ -335,12 +366,18 @@ the same characterized geometry, not a different one. Two legs:
 | Leg | Result |
 |---|---|
 | Zero-delay gate-level | **PASS** — `tb_logic_tile -- 4 checks, 0 failures`, against real `sky130_fd_sc_hd` standard cells. Functional-only; no timing claim. |
-| SDF-annotated (real post-route SDF, `klt place-and-route --post_route_sdf`) | **Blocked.** `$sdf_annotate` crashes `vvp` (`NULL handle passed to vpi_scan`) on this design's `generate`-block-flattened escaped identifiers — a generic, non-design-specific Icarus/`klt` defect, bisected to a minimal 15-line reproduction and filed as [klayout-tools#1890](https://github.com/2AMLogic/klayout-tools/issues/1890) (closed 2026-09-16, but only as a fail-loud guard in klt v0.6.0 -- re-tried 2026-10-08 under #72, still blocked; the remaining gap is [klayout-tools#2897](https://github.com/2AMLogic/klayout-tools/issues/2897)). Not worked around with a fabricated SDF or a fake result. |
+| SDF-annotated (real post-route SDF, `klt place-and-route --post_route_sdf`) | **Blocked on this `flow/sdf-resim.sh` leg.** `$sdf_annotate` crashes `vvp` (`NULL handle passed to vpi_scan`) on this design's `generate`-block-flattened escaped identifiers — a generic, non-design-specific Icarus/`klt` defect, bisected to a minimal 15-line reproduction and filed as [klayout-tools#1890](https://github.com/2AMLogic/klayout-tools/issues/1890) (closed 2026-09-16, but only as a fail-loud guard in klt v0.6.0 -- re-tried 2026-10-08 under #72, still blocked) and its successor gap [klayout-tools#2897](https://github.com/2AMLogic/klayout-tools/issues/2897) (**closed upstream on 2026-10-18** via [klayout-tools#3293](https://github.com/2AMLogic/klayout-tools/pull/3293), which has `klt` rewrite escaped-divider instance names to plain identifiers in build-directory copies of the SDF and of each source that declares them, reported in a new `environment.sdf.renamed` field; first contained in tag `v0.8.0`, which the pinned grader `0.9.1` postdates; the `v0.8.0` GitHub Release, published 2026-11-15, carries the note). **This leg is still blocked, but item 7 itself is `met` since #360**: it is cited on the paired BEL-level `logic_tile` cocotb suite of #359 (`sim/cocotb/test_logic_tile.py`, run by `./flow/tile-functional-verification.sh`, record [`20261121-183351-787c7ca`](../measurements/timing-characterization/records/20261121-183351-787c7ca.md)), whose four named checks pass identically at zero delay and with the committed SDF back-annotated (`environment.sdf.annotated: true`; the annotation is partial and the coverage is the 4 BEL-level `logic_tile` checks, not the bitstream-configured composed tile `logic_tile_routed` -- `signoff/README.md`, item 7). Two blockers still hold this `flow/sdf-resim.sh` leg, not re-recorded since -- the renamed pair leaves 28 of 179 `INTERCONNECT` entries, every one sourced at a top-level input port, unapplied (record [`20261017-sdf-sanitize-d811bcd`](../measurements/timing-characterization/records/20261017-sdf-sanitize-d811bcd.md), isolated by [#250](https://github.com/2AMLogic/sky130-fpga/issues/250) in record [`20261114-sdf-port-interconnect-564db73`](../measurements/timing-characterization/records/20261114-sdf-port-interconnect-564db73.md), with the matching upstream defect still **open** as [klayout-tools#5002](https://github.com/2AMLogic/klayout-tools/issues/5002)), and the characterized geometry no longer reproduces on the current toolchain (records [`20261107-213000-9e83907`](../measurements/layout-reproducibility/records/20261107-213000-9e83907.md), measured under the host's klt `0.9.2.dev246+g2faba5dec206` development build, and [`20261114-043307-515714f`](../measurements/layout-reproducibility/records/20261114-043307-515714f.md), confirmed under the pinned `klayout-tools==0.8.0`), which [#162](https://github.com/2AMLogic/sky130-fpga/issues/162) and [#213](https://github.com/2AMLogic/sky130-fpga/issues/213) track. Not worked around with a fabricated SDF or a fake result. |
 
 Full method, provenance and the crash bisection:
 [`measurements/timing-characterization/records/20260915-133517-234b13b.md`](../measurements/timing-characterization/records/20260915-133517-234b13b.md).
 The committed SDF itself:
 [`measurements/timing-characterization/logic_tile_route.sdf`](../measurements/timing-characterization/logic_tile_route.sdf).
+
+Why `$sdf_annotate` drops 28 of that SDF's 179 `INTERCONNECT` entries —
+isolated on a hand-written fixture that needs no `klt`, no OpenROAD and no
+place-and-route:
+[`sim/sdf_port_interconnect/`](sdf_port_interconnect/README.md), recorded in
+[`measurements/timing-characterization/records/20261114-sdf-port-interconnect-564db73.md`](../measurements/timing-characterization/records/20261114-sdf-port-interconnect-564db73.md).
 
 **`tb_lut4_slice.v` is not covered here.** `lut4_slice` has no
 independently placed-and-routed layout of its own — only as a
@@ -398,9 +435,13 @@ LUT-input directional routes (`flow/route_diag.py` -> `sim/tb_route_diag.v`,
 64 cases), control-jump enable/reset routes (`flow/ctrl_route.py` ->
 `sim/tb_ctrl_route.v`, 20) and boundary output-track sources
 (`flow/output_route.py` -> `sim/tb_output_route.v`, 112). Each needs a completed
-PASS, a coverage report exactly equal to that suite's own required-route
-manifest (`required.txt`, which must also equal the case list) and one cfg
-readback per case equal to the python decode. `--negative` adds N7/N8/N9: one
+PASS, coverage of the suite's required set at its absolute size (64 / 20 / 112
+from `RD_COUNT` in `flow/route_diag_helpers.sh`, never re-derived from the
+manifest: the coverage report must list each route once with no `INCOMPLETE`
+entry, match the bench's full summary line `RD_SUMMARY` in
+`flow/route_diag_helpers.sh`, and agree with `required.txt`, which the case
+list must also cover once) and one cfg readback per case equal to the python
+decode. `--negative` adds N7/N8/N9: one
 case per suite re-pointed to a different legal source of the same sink
 (`flow/route_diag_negative.py` re-assembles it; the oracle is unchanged) must
 give a completed functional FAIL on exactly that case; a setup/assembly error
@@ -493,8 +534,9 @@ instances wired together by the generator (unmodified, in gitignored
   below. No inter-tile chaining is exercised. The script first checks that
   the generated header declares exactly these ports and that the module
   composes the ConfigMem, the matrix and the four BELs. The adapter is the
-  `ifdef GEN_TILE` block of `sim/tb_logic_tile_bitstream.v`: ports are joined
-  by name, `<dir>1END`/`<dir>1BEG` to the bench's `<dir>` input/output tracks.
+  `ifdef GEN_TILE` block of `sim/tile_dut.vh`, the DUT hookup shared by this
+  bench and the four diagnostic benches (issue #384): ports are joined by
+  name, `<dir>1END`/`<dir>1BEG` to the bench's `<dir>` input/output tracks.
 - **Configuration only through the frame ports**: each frame of the committed
   stream that addresses the logic tile is written in stream order as a legal
   frame write (data, one-hot `FrameStrobe`, strobe release, `FrameData`
@@ -711,6 +753,92 @@ with `FABULOUS_SKIP_TILE_REPLAY=1` (printed as SKIPPED) so this replay is not
 repeated for each nextpnr/bitstream/corpus run. A direct `flow/fabulous.sh`
 (also the CI step) always runs it.
 
+## Bench inputs and cold-clone runnability (issue #221)
+
+Not every bench in `sim/` and `design/fabulous/` runs from those two
+directories alone. The missing inputs are not absent evidence: they are
+produced by committed generators in `flow/`, or by a FABulous run whose
+output is deliberately never committed (`flow/build/` is gitignored).
+Streams and case lists are regenerated on each run, so committing them would
+add a second copy that can drift from the generators. A downstream port that
+stamps only `sim/` and `design/fabulous/` can therefore run class (a) and
+nothing else.
+
+All commands below are run from the repository root with Icarus Verilog 13.0
+and `python3`. Use `iverilog -g2012`: `tb_lut4_slice.v` does not compile with
+`-g2005` (`sim/tb_lut4_slice.v:52: syntax error`). The `design/fabulous/`
+equivalence benches are compiled with `-g2005` by `flow/fabulous.sh`.
+
+**Verified** 2026-10-27 at commit `8593880`, in a clean worktree of that
+commit, by running each class (a) and (b) command exactly as written. Class (c)
+could not be run to `PASS` there: the worker had no FABulous install, and
+`flow/fabulous.sh` builds its pinned venv itself. What is recorded for (c) is
+the missing-module error, below.
+
+### (a) Runnable from `sim/` + `design/rtl/` + `design/fabulous/` alone
+
+| Bench | Command |
+|---|---|
+| `tb_lut4_slice`, `tb_logic_tile`, `tb_logic_tile_gapfill`, `tb_logic_tile_routed`, `tb_switch_matrix`, `tb_logic_tile_bitstream` (over `sim/bitstream/` and its `corpus/`) | `./sim/run.sh` (all `PASS`, `rc=0`, about 90 s) |
+| `design/fabulous/tb_lut4_ff_bel_equiv.v` | `iverilog -g2005 -o b design/fabulous/tb_lut4_ff_bel_equiv.v design/fabulous/Tile/LOGIC4/lut4_ff_bel.v design/rtl/lut4_slice.v && vvp b` |
+
+`sim/run.sh` additionally needs `python3` and the drift guard's inputs in
+`design/gen/`, so a stamp must include `design/rtl/` and `design/gen/` too.
+
+### (b) Needs the committed generators in `flow/` (no FABulous run)
+
+Each bench loads a sequence of generated streams into one live tile. The
+generator writes `cases.txt`, `required.txt`, the `<case>.bin`/`.cfg` streams
+and a wiring file into `<out>`. Define once:
+
+```
+RTL="design/rtl/lut4_slice.v design/rtl/logic_tile_switch_matrix.v design/rtl/logic_tile_routed.v"
+MAP=sim/bitstream/logic4_configmem.map
+```
+
+| Bench | Generator (writes `<out>`) | Wiring file | Compile | Result |
+|---|---|---|---|---|
+| `tb_lut_basis` | `python3 -I flow/lut_basis.py <out> --snapshot sim/bitstream/fabric_spec.json` | `basis.wiring` | `iverilog -g2012 -Wall -I sim $RTL sim/tb_lut_basis.v` | `PASS`, 73/73 cases |
+| `tb_route_diag` | `python3 -I flow/route_diag.py <out> --snapshot ...` | `route.wiring` | `iverilog -g2012 -Wall -I sim $RTL sim/tb_route_diag.v` | `PASS`, 64/64 cases |
+| `tb_ctrl_route` | `python3 -I flow/ctrl_route.py <out> --snapshot ...` | `ctrl.wiring` | `iverilog -g2012 -Wall -I sim $RTL sim/tb_ctrl_route.v` | `PASS`, 20/20 cases |
+| `tb_output_route` | `python3 -I flow/output_route.py <out> --snapshot ...` | `out.wiring` | `iverilog -g2012 -Wall -I sim $RTL sim/tb_output_route.v` | `PASS`, 112/112 cases |
+
+Run each as `vvp <bench>.vvp +dir=<out> +list=<out>/cases.txt
++wiring=<out>/<wiring file> +map=$MAP`. The repository-composition compile
+needs no generated RTL, no `-DGEN_TILE` and no FABulous output. The same
+benches also run against the FABulous-generated tile (class (c)) and the
+synthesized netlist; the drivers are `flow/generated_tile_replay.sh`,
+`flow/gate-sim-bitstream.sh` and `flow/gate_route_diag.sh`, which add the
+case-list, cfg-readback and coverage checks that the bare `vvp` run above does
+not. `design/fabulous/tb_configmem_equiv.v` takes its `+vec` file from
+`python3 flow/configmem_frames.py sim/bitstream > vec.txt`, which also needs
+no FABulous output (357 lines at the verified commit), but the bench itself is
+class (c).
+
+**Minimum stamp for class (b):** `flow/` (generators, `gate_sim_verdict.sh`,
+`sim_budget.py`), `sim/bitstream/` (at least `fabric_spec.json` and
+`logic4_configmem.map`), `design/rtl/` and `sim/` itself (benches,
+`bitstream_load.vh`, `bitstream_parse.vh`, `tile_dut.vh` and
+`switch_matrix_tb_gen.vh`).
+
+### (c) Needs a FABulous run (not runnable from a stamp)
+
+| Bench | Generated input | Produced by |
+|---|---|---|
+| `sim/tb_boundary_fwd.v` | `-DGEN_TILE` and `Tile/LOGIC4/LOGIC4.v` (+ `LOGIC4_ConfigMem.v`, `LOGIC4_switch_matrix.v`, `Fabric/models_pack.v`) | `flow/fabulous.sh`, then `flow/generated_tile_replay.sh <fabulous-run dir> <build dir>` (run dir is `flow/build/fabulous-run`) |
+| `design/fabulous/tb_configmem_equiv.v` | `LOGIC4_ConfigMem.v`, plus `+map=$MAP` and `+vec` from `flow/configmem_frames.py` | `flow/fabulous.sh` |
+| `design/fabulous/tb_switch_matrix_equiv.v` | `LOGIC4_switch_matrix.v` | `flow/fabulous.sh` |
+
+Without the generated RTL these fail at compile time with Icarus's
+`These modules were missing: LOGIC4` / `LOGIC4_ConfigMem` /
+`LOGIC4_switch_matrix` (observed at the verified commit). Compiled without
+`-DGEN_TILE`, `tb_boundary_fwd` prints `FAIL: tb_boundary_fwd: needs
+-DGEN_TILE (the generated LOGIC4 tile)`. `flow/fabulous.sh` builds a throwaway
+pinned FABulous venv under `flow/build/`, so it needs network access and the
+tool versions in `flow/tool_versions.sh`. A port that stamps only `sim/` and
+`design/fabulous/` should treat class (c) as outside its bench inventory, or
+also stamp `flow/` and run `flow/fabulous.sh` itself.
+
 ## Out of scope here
 
 Bitstream-level verification of the *ratified* fabric (the Wilton-class
@@ -751,3 +879,54 @@ and python3 only). It is not part of the default `./sim/run.sh` path.
   run) closes them. The existing benches and their results files are unchanged.
 - CI: `.github/workflows/rtl-sim.yml` runs `./sim/run.sh --mutation` after the
   regression suite.
+
+## cocotb bitstream regression (issue #228)
+
+`sim/cocotb/test_bitstream_fabric.py` loads the committed `sim/bitstream/*.bin`
+frame streams into `design/rtl/logic_tile_routed.v` and checks the `comb` and
+`reg` mapped designs against independent oracles. It is run by
+`klt functional-verification` through `./flow/functional-verification.sh`
+(needs `uvx` and `iverilog`; not part of `sim/run.sh`), whose envelope
+`signoff/item-5-functional-verification.json` is cited for T1 item 5. Scope:
+zero-delay RTL on the G1 harness fabric; see the test module's header and
+`signoff/README.md`.
+
+## cocotb tile regression, zero-delay vs SDF-annotated (issue #359)
+
+`sim/cocotb/test_logic_tile.py` ports the four checks of `sim/tb_logic_tile.v`
+one-to-one as named cocotb tests, so `klt functional-verification` reports
+four verdicts instead of one aggregate:
+
+1. `test_independent_lut_config` (expected `out = 4'b0110`)
+2. `test_reset_with_all_enables_low` (expected `out = 4'b0000`)
+3. `test_selective_capture` (expected `out = 4'b0101`)
+4. `test_reset_from_mixed_state_all_enables_high` (expected `out = 4'b0000`)
+
+It runs against the as-built netlist `layout/logic_tile.asbuilt.v`, twice:
+at zero delay, then with `measurements/timing-characterization/logic_tile_route.sdf`
+back-annotated. The two envelopes are committed under
+`measurements/timing-characterization/` (`logic_tile.fv-zero-delay.json`,
+`logic_tile.fv-sdf.json`). Issue #360 cites the SDF-annotated envelope for
+the four BEL-level checks in item 7. The test module's header states the
+timing contract.
+
+The four checks pass identically on both legs, so they observe no delay.
+The same driver therefore also runs the SDF settle-time probe
+`sim/cocotb/test_logic_tile_sdf_probe.py` on the same two requests and
+commits `logic_tile.sdf-probe-zero-delay.json` / `logic_tile.sdf-probe-sdf.json`
+beside the pair; `flow/tile_sdf_probe_gate.py` requires the annotated leg to
+settle at least 0.1 ns later on both probed paths and refuses a missing or
+malformed reading (issue #382). The probe observes that the annotation took
+effect; it is not a timing measurement.
+
+Run it through the driver (needs `uvx`, Icarus Verilog 13.0+ and a
+`sky130_fd_sc_hd` model directory whose hashes match `flow/tool_versions.sh`;
+not part of `sim/run.sh`, and **not run in CI**):
+
+```bash
+./flow/tile-functional-verification.sh            # run, diff against the committed envelopes
+./flow/tile-functional-verification.sh --update   # run, rewrite them
+```
+
+See the [driver’s row in the flow index](../flow/README.md#tile-functional-verification)
+and the [paired-run record](../measurements/timing-characterization/records/20261121-183351-787c7ca.md).

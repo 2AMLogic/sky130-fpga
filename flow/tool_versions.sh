@@ -2,7 +2,13 @@
 # flow/tool_versions.sh
 #
 # Shared toolchain-version banner, sourced by flow/layout.sh and
-# flow/sta-sweep.sh's check mode.
+# flow/sta-sweep.sh's check mode. Also home to resolve_icarus13(), the
+# Icarus Verilog 13.0+ resolver flow/sdf-resim.sh and
+# sim/sdf_port_interconnect/run.sh share (issue #443), and to
+# sky130_pdk_models_match(), the sky130_fd_sc_hd model-pair content check
+# flow/tile-functional-verification.sh and sim/sdf_port_interconnect/run.sh
+# share (issue #450). Sourcing this file defines variables and functions
+# only; it runs no tool.
 #
 # Why this exists (issue #23): klayout-tools (`klt`) and OpenROAD make no
 # output-format stability promise across releases. `klt place-and-route`
@@ -86,7 +92,7 @@ RECORDED_OPENROAD_VERSION="26Q3-1278-g4421880472"
 # the 0.5.0 lineage: binding-corner (ss_n40C_1v28) SPEF WNS 15.2146 ->
 # 15.2145 ns (-0.1 ps); see the record for every corner. flow/sta-sweep.sh
 # prints its banner against THESE two values.
-RECORDED_STA_KLT_VERSION="0.7.0+g6fd0278268cc"
+RECORDED_STA_KLT_VERSION="0.8.0"
 RECORDED_STA_OPENROAD_VERSION="26Q3-1510-g6cb3f2b704"
 
 # The klt that produced the LVS report CURRENTLY committed as
@@ -105,7 +111,7 @@ RECORDED_STA_OPENROAD_VERSION="26Q3-1510-g6cb3f2b704"
 # reference netlist is regenerated every run by flow/layout.sh's check
 # mode; under this klt that ran OpenROAD RECORDED_STA_OPENROAD_VERSION.
 # flow/lvs.sh prints its klt banner against this value.
-RECORDED_LVS_KLT_VERSION="0.7.0+g4cbdfa769875"
+RECORDED_LVS_KLT_VERSION="0.8.0"
 
 # The sky130A PDK revision those same committed artifacts were produced
 # against -- the value `klt pdk find --pdk sky130A --format json` reports
@@ -117,6 +123,60 @@ RECORDED_LVS_KLT_VERSION="0.7.0+g4cbdfa769875"
 # (klayout-tools#2036). Update on an intentional PDK bump, together with
 # the artifacts regenerated against it.
 RECORDED_PDK_VERSION="open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b"
+
+# The sha256 of the two generated sky130_fd_sc_hd Verilog model files under
+# that revision's sky130A/libs.ref/sky130_fd_sc_hd/verilog:
+# sky130_fd_sc_hd.v (RECORDED_PDK_MODELS_SHA256) and primitives.v
+# (RECORDED_PDK_PRIMITIVES_SHA256). The pinned revision itself is not
+# published in the ciel-releases index (404), so CI (.github/workflows/
+# gate-sim.yml) fetches the nearest published revision (a492ff78...) whose
+# two files are byte-identical to the recorded revision's, and asserts that
+# byte-identity with these values (issue #130 decision). They live here --
+# not in the workflow's env -- so that gate-sim.yml and
+# sim/sdf_port_interconnect/run.sh read one committed source and a future
+# model bump cannot leave the two asserting different values (issue #269).
+# Consumers compare bare hex -- a "sha256:"-prefixed string (e.g. issue
+# #265's sha256_of helper, if reused here) must be stripped first. The two
+# shell drivers compare them through sky130_pdk_models_match below, the one
+# content check for this pair (issue #450). Update together with
+# RECORDED_PDK_VERSION on an intentional PDK bump.
+RECORDED_PDK_MODELS_SHA256="12d5d6448ccf265c544d88402d5c10ab6de9bee8b8cde48eee1f31ea8c3c3e45"
+RECORDED_PDK_PRIMITIVES_SHA256="7d4b1441d06b0f2b9662befa675a0484d77149e04eb42a5f1fa2d4cfded7b2ce"
+
+# Decides whether a directory holds that pinned model pair, and prints the
+# digests it observed. The one content check for every driver that accepts a
+# sky130_fd_sc_hd Verilog model directory on its content rather than on its
+# path: sim/sdf_port_interconnect/run.sh's flat-layout pass (issue #269) and
+# flow/tile-functional-verification.sh's $PDK_ROOT / klt candidates (issue
+# #359), which each carried an inline copy until issue #450. (.github/
+# workflows/gate-sim.yml keeps verifying the pair it fetches with
+# `sha256sum -c` before exporting its root.)
+#
+# Each file is hashed through standard input, never by naming it on the
+# command line: `sha256sum FILE` escapes a file name that contains a
+# backslash or a newline and marks the line with a leading backslash of its
+# own, which `cut`/`awk` then hand on as part of the digest. Both inline
+# copies refused a correct pair under such a path for that reason.
+#
+# Prints "<models sha256> <primitives sha256>" as observed -- bare hex, an
+# empty field for a file that is absent -- for the callers' mismatch
+# diagnostics, and returns 0 iff BOTH equal the recorded pair above. The
+# exit status alone decides acceptance, so an incomplete pair is refused
+# exactly like a wrong one.
+#
+# Usage:  if observed="$(sky130_pdk_models_match "$dir")"; then ... fi
+sky130_pdk_models_match() {
+    local dir="$1"
+    local models="" primitives=""
+    if [[ -f "$dir/sky130_fd_sc_hd.v" ]]; then
+        models="$(sha256sum <"$dir/sky130_fd_sc_hd.v" | cut -d' ' -f1)"
+    fi
+    if [[ -f "$dir/primitives.v" ]]; then
+        primitives="$(sha256sum <"$dir/primitives.v" | cut -d' ' -f1)"
+    fi
+    echo "${models} ${primitives}"
+    [[ "$models" == "$RECORDED_PDK_MODELS_SHA256" && "$primitives" == "$RECORDED_PDK_PRIMITIVES_SHA256" ]]
+}
 
 # Prints the resolved sky130A PDK revision and, if it differs from
 # RECORDED_PDK_VERSION above, a warning. Split out from
@@ -211,6 +271,54 @@ print_tool_version_banner() {
     print_pdk_version_banner "${1:-sky130A}"
 }
 
+# Resolves an Icarus Verilog 13.0+ build for the SDF-annotated gate-level
+# legs. One function for both callers, flow/sdf-resim.sh and
+# sim/sdf_port_interconnect/run.sh, which each kept a hand copy until issue
+# #443 and had already drifted apart. It lives here because both already
+# source this file and this file is a path trigger of every workflow that
+# runs them, so sharing it needed no workflow edit.
+#
+# Candidates, in order: $ICARUS13_BIN_DIR, /opt/iverilog-13/bin, then $PATH.
+# Only 13+ is accepted: `-ginterconnect`, the documented Icarus minimum of
+# `options.sdf`, is rejected outright by a 12.x `iverilog`, and accepting one
+# would turn an annotated run into a silent zero-delay run.
+#
+# Found vs. not-found is carried entirely by the exit status, never by the
+# printed string (issue #43): on success it prints the matching candidate
+# verbatim -- a directory path, or the empty string when the match came from
+# $PATH and needs no prefix -- and returns 0; on failure it prints nothing and
+# returns non-zero. Callers must therefore branch on the exit status, not on
+# string emptiness. No sentinel value is used, so no legal directory name can
+# ever be confused with the $PATH case.
+#
+# Usage: ICARUS13_DIR="$(resolve_icarus13)"   (branch on the exit status)
+resolve_icarus13() {
+    local candidate
+    local -a candidates=()
+    # Only consider $ICARUS13_BIN_DIR when it's actually set/non-empty --
+    # otherwise it collides with the explicit "" ($PATH) candidate below and
+    # silently reorders precedence, checking $PATH before /opt/iverilog-13/bin.
+    if [[ -n "${ICARUS13_BIN_DIR:-}" ]]; then
+        candidates+=("$ICARUS13_BIN_DIR")
+    fi
+    candidates+=("/opt/iverilog-13/bin" "")
+    for candidate in "${candidates[@]}"; do
+        local iv="${candidate:+$candidate/}iverilog"
+        if command -v "$iv" >/dev/null 2>&1; then
+            local ver
+            # `sed -n '1p'` rather than `head -1`: `head` closes the pipe
+            # early, and a SIGPIPE'd `iverilog` under `set -o pipefail`
+            # aborts the run.
+            ver="$("$iv" -V 2>&1 | sed -n '1p' | grep -oE '[0-9]+' | sed -n '1p' || true)"
+            if [[ -n "$ver" && "$ver" -ge 13 ]]; then
+                echo "$candidate"
+                return 0
+            fi
+        fi
+    done
+    return 1
+}
+
 # FABulous generator release this repo's tile description targets (spec gap
 # G1). Source: PyPI `fabulous-fpga` 2.2.0 == git tag v2.2.0
 # (432bb2873b83585d5178a8ba411f38254387ce94) of
@@ -220,12 +328,30 @@ print_tool_version_banner() {
 # with a re-run of `flow/fabulous.sh --update-log` and design/README.md.
 RECORDED_FABULOUS_VERSION="2.2.0"
 
+# librelane the pinned FABulous release runs with. FABulous's own pin does
+# not reach its dependencies: `fabulous-fpga==2.2.0` requires
+# `librelane>=3.0.0` with no upper bound, so an install of that pin alone
+# resolves librelane to whatever is newest on PyPI. librelane 3.1.0
+# (published 2026-12-23T17:29:51Z) dropped `librelane.steps.common_variables`,
+# which FABulous 2.2.0 imports at load (fabric_macro_flow.py), so from then
+# on every fresh flow/build/fab-venv failed at `FABulous --version` with
+# ModuleNotFoundError, whatever the change under test (issue #471). 3.0.20
+# (2026-12-23T14:25:08Z) is the last 3.0.x release and still carries the
+# module. install_fabulous_venv (flow/install_oss_cad_suite.sh) installs it
+# beside the FABulous pin, rebuilds a venv that holds another librelane even
+# while `FABulous --version` still matches, fails a rebuild that ends with
+# another, and prints the installed version beside this pin. Bump together
+# with RECORDED_FABULOUS_VERSION and a re-run of `flow/fabulous.sh
+# --update-log` and design/README.md.
+RECORDED_LIBRELANE_VERSION="3.0.20"
+
 # uv that resolves FABulous's transitive dependencies into flow/build/fab-venv.
 # Pinned so CI (.github/workflows/fabulous-nextpnr.yml installs exactly this
 # into a runner-local venv) uses the same resolver as the host that produced
-# design/fabulous/generator.log. Transitive package versions are still
-# resolved at install time, so that log can drift; a pinned lockfile is out
-# of scope here.
+# design/fabulous/generator.log. librelane is pinned too
+# (RECORDED_LIBRELANE_VERSION above, issue #471); every other transitive
+# package version is still resolved at install time, so that log can
+# drift; a pinned lockfile is out of scope here.
 RECORDED_UV_VERSION="0.12.1"
 
 # yosys + nextpnr-generic (FABulous `fabulous` viaduct uarch) used by

@@ -24,6 +24,8 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=flow/tool_versions.sh
 source "$REPO/flow/tool_versions.sh"
+# shellcheck source=flow/install_oss_cad_suite.sh
+source "$REPO/flow/install_oss_cad_suite.sh"
 # simulation wall-clock budget helpers (issue #157): SIM_TIMEOUT_SECONDS /
 # SIM_KILL_AFTER_SECONDS bound every vvp run below and in generated_tile_replay.sh
 # shellcheck source=flow/gate_sim_verdict.sh
@@ -31,17 +33,8 @@ source "$REPO/flow/gate_sim_verdict.sh"
 gs_budget_check || exit 1
 
 BUILD="$REPO/flow/build"
-VENV="$BUILD/fab-venv"
 RUN="$BUILD/fabulous-run"
-export UV_CACHE_DIR="$BUILD/uv-cache"   # keep uv's cache out of ~/.cache
-mkdir -p "$BUILD"
-
-if [[ ! -x "$VENV/bin/FABulous" ]] || \
-   [[ "$("$VENV/bin/FABulous" --version 2>&1 | awk '{print $NF}')" != "$RECORDED_FABULOUS_VERSION" ]]; then
-    uv venv "$VENV"
-    uv pip install --python "$VENV/bin/python" "fabulous-fpga==${RECORDED_FABULOUS_VERSION}"
-fi
-echo "=== FABulous $("$VENV/bin/FABulous" --version 2>&1 | tail -1) (pinned ${RECORDED_FABULOUS_VERSION}) ==="
+install_fabulous_venv "$BUILD"
 
 rm -rf "$RUN"
 mkdir -p "$RUN"
@@ -147,6 +140,26 @@ for c in "missing:$BUILD/cm_vec_nonexistent.txt" "empty:$BUILD/cm_vec_empty.txt"
     fi
     echo "input '${c%%:*}' vector file -> $verdict: $(grep '^ERROR: configmem' "$BUILD/cm_in_${c%%:*}.out")"
 done
+# (issue #347) the bench's plusarg path regs must hold paths longer than 128
+# bytes (nested worktrees pass deep absolute paths): both inputs symlinked
+# through a >128-byte path must reach the same PASS summary as the baseline.
+echo "--- ConfigMem bench long-path inputs (>128-byte map/vec paths must PASS) ---"
+LP_DIR="$BUILD/cm_longpath/$(printf 'a%.0s' {1..128})"
+mkdir -p "$LP_DIR"
+ln -sf "$REPO/sim/bitstream/logic4_configmem.map" "$LP_DIR/map"
+ln -sf "$CM_VEC" "$LP_DIR/vec"
+lp_len="$(printf '%s' "$LP_DIR/map" | wc -c)"
+[[ "$lp_len" -gt 128 ]] \
+    || { echo "error: long-path fixture path is only $lp_len bytes (want >128)" >&2; exit 1; }
+rc=0; gs_run_bounded "ConfigMem input long-path" "$BUILD/cm_in_longpath.out" \
+    vvp "$BUILD/cm_tb" +map="$LP_DIR/map" +vec="$LP_DIR/vec" || rc=$?
+verdict="$(gs_classify_configmem "$rc" "$BUILD/cm_in_longpath.out")"
+[[ "$verdict" == PASS ]] \
+    || { echo "error: ConfigMem bench with a ${lp_len}-byte input path gave '$verdict', not PASS (see $BUILD/cm_in_longpath.out)" >&2; exit 1; }
+[[ "$(grep '^PASS: configmem_fabulous_equiv' "$BUILD/cm_in_longpath.out")" \
+    == "$(grep '^PASS: configmem_fabulous_equiv' "$BUILD/cm.out")" ]] \
+    || { echo "error: ConfigMem long-path PASS summary differs from the baseline run (see $BUILD/cm_in_longpath.out)" >&2; exit 1; }
+echo "input 'long-path' (${lp_len}-byte map/vec paths) -> $verdict"
 # (issue #200) malformed transaction records and maps (flow/configmem_bad_inputs.py:
 # short/extra fields, bad tags/numbers/widths, out-of-range or duplicate/missing
 # frames, F before S, truncated streams, trailing input, non-bijective or malformed
@@ -203,7 +216,7 @@ for m in select map rise fall; do
     # a mutation is caught only by a COMPLETED run reporting FAIL: a compile error,
     # simulator error or wall-clock timeout (issue #157) is an infrastructure failure
     mdl=""; case "$m" in rise) mdl="$BUILD/cm_models_rise.v";; fall) mdl="$BUILD/cm_models_fall.v";; esac
-    rc=0; cm_run "$BUILD/cm_mut_$m.v" "$BUILD/cm_mut_$m" $mdl >/dev/null 2>"$BUILD/cm_mut_$m.err" || rc=$?
+    rc=0; cm_run "$BUILD/cm_mut_$m.v" "$BUILD/cm_mut_$m" "$mdl" >/dev/null 2>"$BUILD/cm_mut_$m.err" || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         cat "$BUILD/cm_mut_$m.err" >&2
         echo "ConfigMem mutation '$m': run did not complete (rc=$rc; infrastructure failure, not a caught mutation; see $BUILD/cm_mut_$m.out)" >&2

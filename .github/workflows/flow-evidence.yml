@@ -25,12 +25,14 @@ on:
     paths:
       - 'flow/**'
       - 'design/rtl/logic_tile.v'
+      - 'design/rtl/logic_tile_routed.v'
       - 'design/bitstream-format.md'
       - 'sim/**'
       - 'layout/**'
       - 'measurements/**'
       - 'README.md'
       - 'spec/framework-gaps.md'
+      - 'spec/tile-spec.md'
       - 'spec/decisions/**'
       - 'signoff/tier-report.json'
       - '.github/workflows/flow-evidence.yml'
@@ -69,6 +71,12 @@ jobs:
           python3 -I flow/test_audit_evidence.py
           ./flow/audit-evidence.sh
 
+      - name: Test flow/report_check.sh helpers
+        run: ./flow/test_report_check.sh
+
+      - name: Test flow/install_oss_cad_suite.sh helpers
+        run: ./flow/test_install_oss_cad_suite.sh
+
       - name: Test SDF/netlist escaped-identifier sanitizer
         run: python3 -I flow/test_sdf_sanitize_names.py
 
@@ -81,3 +89,44 @@ jobs:
         run: |
           python3 flow/test_gen_bitstream_format.py
           python3 flow/gen_bitstream_format.py --check
+
+      - name: Check recovered logic_tile reference netlist is current
+        run: |
+          python3 -I flow/test_def_to_netlist.py
+          python3 -I flow/def_to_netlist.py --check
+
+      - name: Test cost-per-LUT slice count
+        run: python3 measurements/test_generate_cost_per_lut.py
+
+      - name: Check generated cost-per-LUT estimate
+        if: ${{ !cancelled() }}
+        run: python3 measurements/generate-cost-per-lut.py --check
+
+      - name: Check generated characterization summary
+        if: ${{ !cancelled() }}
+        run: python3 measurements/generate-characterization-summary.py --check
+
+      - name: 'PDK-resolution gate regression (hermetic, issue #269)'
+        run: ./sim/sdf_port_interconnect/test_pdk_gate.sh
+
+      # The composed-tile binding-path harness (issue #117): the DEF port
+      # scan, the two klt sta requests, the response gate and the summary
+      # are pure Python, and the test also pins the committed path-identity
+      # evidence (18 corners, every cfg bit excluded, decks byte-identical
+      # to the committed envelope's). The klt sta runs themselves are made on
+      # the Spot heavy image and are not repeated in CI.
+      - name: 'Composed-tile STA path-identity harness regression (hermetic, issue #117)'
+        run: python3 -I flow/test_sta_path_identity.py
+
+      - name: 'Cell-model resolution helper regression (hermetic, issue #375)'
+        run: ./flow/test_pdk_root.sh
+
+      # The gate half of the SDF settle-time probe (issue #382) that
+      # flow/tile-functional-verification.sh runs after its paired
+      # zero-delay / SDF-annotated cocotb legs. The cocotb runs themselves
+      # are not repeated in CI (same as the #359 pair); this is the
+      # toolchain-free regression of the gate's fail-loud rules -- a missing,
+      # malformed or duplicated SETTLE_PROBE reading, and an annotated leg
+      # that does not settle later than the zero-delay leg.
+      - name: 'SDF settle-time probe gate regression (hermetic, issue #382)'
+        run: python3 -I flow/test_tile_sdf_probe_gate.py

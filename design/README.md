@@ -41,6 +41,18 @@ installs it into the throwaway, untracked `flow/build/fab-venv` (never
 host-wide), runs the generator on a scratch copy of `design/fabulous/`, and
 diffs the normalized log against the committed `design/fabulous/generator.log`.
 
+Its `librelane` dependency is pinned too (`RECORDED_LIBRELANE_VERSION`, 3.0.20,
+issue #471). `fabulous-fpga==2.2.0` requires `librelane>=3.0.0` with no upper
+bound, so the FABulous pin alone let a fresh venv take whatever was newest on
+PyPI; librelane 3.1.0 (published 2026-12-23) dropped
+`librelane.steps.common_variables`, which FABulous 2.2.0 imports at load, and
+every fresh `flow/build/fab-venv` failed at `FABulous --version` from then on.
+`install_fabulous_venv` (`flow/install_oss_cad_suite.sh`) now installs the two
+pins together, rebuilds a venv whose `librelane` differs even while
+`FABulous --version` still matches, fails a rebuild that ends with another, and
+prints the installed `librelane` beside the pin on every run. Bump it together
+with `RECORDED_FABULOUS_VERSION`.
+
 Description files (all committed; everything FABulous emits is regenerated
 into `flow/build/fabulous-run/`, not committed):
 
@@ -110,8 +122,13 @@ Issue #74 adds a registered example (`nextpnr/top_reg.v`, with `ff_map.v`;
 EN/SR routed) and an **experimental** FASM-to-bitstream assembler plus a
 bitstream-driven simulation of the composed tile (`flow/fasm_to_bitstream.py`,
 `flow/bitstream.sh`, `sim/tb_logic_tile_bitstream.v`, `sim/README.md`): a
-harness observation on this fabric as implemented, not G5/G6 completion. No
-timing claim is made: the
+harness observation on this fabric as implemented, not G5/G6 completion.
+Issue #324 adds a one-bit divider ([`nextpnr/blinky.v`](fabulous/nextpnr/blinky.v)
+with pin constraints in [`nextpnr/blinky.pcf`](fabulous/nextpnr/blinky.pcf))
+that [`flow/blinky.sh`](../flow/blinky.sh) takes from RTL to a simulated blink
+in one command on the experimental single-LOGIC4 harness, using the registered
+mapping from `top_reg.v` and routing with nextpnr seed 2.
+No timing claim is made: the
 `GenerateDelayInSwitchMatrix,80` value is FABulous's placeholder constant.
 
 ### Discrepancies and deferrals (for a decision record - spec NOT edited)

@@ -46,6 +46,16 @@
 #                             # Run this (and commit the result) after an
 #                             # intentional layout change (i.e. after
 #                             # `flow/lvs.sh --update`).
+#   ./flow/erc.sh --target <dir>
+#                            # rerun ERC against <dir>/logic_tile.gds (a
+#                             # layout outside layout/) -- issue #259.
+#                             # Strictly READ-ONLY: refuses --update, skips
+#                             # the committed-report diff (no committed
+#                             # counterpart), writes the trimmed report into
+#                             # flow/build/ only, prints where it landed, and
+#                             # exits 0 on a 0-findings result.
+#                             # `--target <repo>/layout` is the default
+#                             # spelled explicitly.
 #
 # Requires on $PATH: `klt` (klayout-tools). Requires a resolvable sky130A
 # PDK install (`klt pdk find --pdk sky130A`) -- not for the connectivity
@@ -54,39 +64,41 @@
 #
 # Exit status: 0 iff `klt erc` reports `erc_finding_count: 0` and no
 # antenna `violate` verdict, and (in the default, non-`--update` mode) the
-# regenerated report matches the committed copy; non-zero otherwise.
+# regenerated report matches the committed copy; non-zero otherwise. Under
+# `--target <dir>` (issue #259) the committed-copy comparison is skipped, so
+# exit 0 means the target layout measured clean -- never that any committed
+# evidence changed.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# LAYOUT_DIR, BUILD_DIR and REPORT_NAME are consumed by report_check.sh's
+# select_target_layout / init_report_paths / finish_report, not by this
+# file's own body (same SC2034 situation as report_check.sh's own MODE);
+# a directive covers the next command only, hence one per assignment.
+# shellcheck disable=SC2034
 LAYOUT_DIR="$REPO_ROOT/layout"
+# shellcheck disable=SC2034
 BUILD_DIR="$SCRIPT_DIR/build"
 GDS_NAME="logic_tile.gds"
 SPEC_NAME="erc_supply_spec.json"
+# shellcheck disable=SC2034
 REPORT_NAME="logic_tile.erc.json"
 TOP_CELL="logic_tile"
 PDK_VARIANT="sky130A"
 ERC_PDK="sky130"
 
-MODE="check"
-case "${1:-}" in
-    --update)
-        MODE="update"
-        ;;
-    "")
-        MODE="check"
-        ;;
-    *)
-        echo "usage: $0 [--update]" >&2
-        exit 1
-        ;;
-esac
+# shellcheck source=./report_check.sh
+source "$SCRIPT_DIR/report_check.sh"
 
-if ! command -v klt >/dev/null 2>&1; then
-    echo "error: klt not found on PATH" >&2
-    exit 1
-fi
+# Issue #259: --target points the measurement at a GDS outside layout/,
+# strictly read-only (--update is refused before anything is written).
+# Parse, normalization and the refusal are report_check.sh's
+# select_target_layout, shared with flow/drc.sh.
+select_target_layout "$@"
+
+require_klt
 
 # Shared with flow/drc.sh, flow/layout.sh, flow/lvs.sh and
 # flow/sta-sweep.sh (issue #45). Only `require_pdk_resolvable` is used here:
@@ -118,28 +130,20 @@ print_pdk_version_banner "$PDK_VARIANT"
 # regardless of which klt computed it.
 KLT_VERSION="$(klt --version 2>/dev/null | awk '{print $2}')"
 
-mkdir -p "$BUILD_DIR"
-
-COMMITTED_GDS="$LAYOUT_DIR/${GDS_NAME}"
+# GDS/report paths (target mode's scratch copy under build/target/), the
+# missing-GDS refusal and the repo-relative vs absolute TARGET_GDS choice
+# are report_check.sh's init_report_paths, shared with flow/drc.sh.
+init_report_paths
 COMMITTED_SPEC="$SCRIPT_DIR/${SPEC_NAME}"
-COMMITTED_REPORT="$LAYOUT_DIR/${REPORT_NAME}"
-RAW_REPORT="$BUILD_DIR/${REPORT_NAME}.raw"
-GENERATED_REPORT="$BUILD_DIR/${REPORT_NAME}"
-
-if [[ ! -f "$COMMITTED_GDS" ]]; then
-    echo "error: no committed GDS at $COMMITTED_GDS -- run flow/layout.sh --update first" >&2
-    exit 1
-fi
 if [[ ! -f "$COMMITTED_SPEC" ]]; then
     echo "error: no supply spec at $COMMITTED_SPEC" >&2
     exit 1
 fi
 
-# Run with repo-root-relative paths so the report's echoed `file`/`spec`
-# fields are identical across invoking hosts/checkout locations -- mirrors
-# flow/drc.sh's own absolute-path avoidance.
+# The supply spec is always this script's own committed one -- it is
+# part of the harness, not part of the measured layout.
 echo "=== klt erc ${GDS_NAME} (spec: flow/${SPEC_NAME}, top: ${TOP_CELL}) ==="
-if ! ( cd "$REPO_ROOT" && klt erc "layout/${GDS_NAME}" "flow/${SPEC_NAME}" \
+if ! ( cd "$REPO_ROOT" && klt erc "$TARGET_GDS" "flow/${SPEC_NAME}" \
         --top "$TOP_CELL" --pdk "$ERC_PDK" --format json > "$RAW_REPORT" ); then
     echo "error: klt erc failed (see $RAW_REPORT)" >&2
     exit 1
@@ -172,22 +176,16 @@ if findings or violating:
     sys.exit(1)
 PY
 
-LAYOUT_SHA="sha256:$(python3 -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$COMMITTED_GDS")"
-SPEC_SHA="sha256:$(python3 -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$COMMITTED_SPEC")"
+LAYOUT_SHA="$(sha256_of "$COMMITTED_GDS")"
+SPEC_SHA="$(sha256_of "$COMMITTED_SPEC")"
 
 python3 "$SCRIPT_DIR/erc_report_trim.py" "$RAW_REPORT" "$LAYOUT_SHA" "$SPEC_SHA" \
     "${KLT_VERSION:-unknown}" "$GENERATED_REPORT"
 
-if [[ "$MODE" == "update" ]]; then
-    cp "$GENERATED_REPORT" "$COMMITTED_REPORT"
-    echo "=== report written to ${COMMITTED_REPORT} ==="
-    exit 0
-fi
-
-if [[ ! -f "$COMMITTED_REPORT" ]]; then
-    echo "error: no committed report at $COMMITTED_REPORT -- run '$0 --update' to create it" >&2
-    exit 1
-fi
+# --update write / --target read-only completion / missing committed
+# report are report_check.sh's finish_report, shared with flow/drc.sh;
+# it returns only in default check mode, for the diff below.
+finish_report
 
 if ! diff -u "$COMMITTED_REPORT" "$GENERATED_REPORT"; then
     echo "error: regenerated report differs from the committed copy at $COMMITTED_REPORT" >&2

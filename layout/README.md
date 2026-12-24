@@ -50,6 +50,23 @@ Tile physical design — GDS + routed DEF + DRC/LVS/ERC reports.
   compare itself is signal-only and the power check is layout-side pin
   consistency, so supply islands and well ties still come from
   `logic_tile.erc.json` immediately below. See "LVS scope, concretely".
+- `logic_tile.asbuilt.v` — a gate-level Verilog netlist **recovered from
+  `logic_tile.def`** by `flow/def_to_netlist.py` (issue #358; regenerated
+  into scratch space and byte-compared by `--check`, run in
+  `flow-evidence.yml`). It is **not** the signed LVS reference. Caveats:
+  - **Signal-only**: no supply pins or rails on any cell, and no
+    `fill_*`/`tapvpwrvgnd_1` instances (47 logical cells only). This matches
+    the `verilog_path` reference convention in "LVS scope, concretely", but
+    means the file cannot be functionally simulated against the
+    power-aware sky130 HD models (floating `VPWR` gives `X`); elaboration
+    is fine.
+  - **Ports are alphabetically ordered** (`ce, clk, in, lut_init, out,
+    reg_sel, rst`), not in `design/rtl/logic_tile.v`'s order
+    (`clk, rst, ce, in, lut_init, reg_sel, out`). Instantiate it by port
+    name only; a positional instantiation would mis-wire silently.
+  - **Not the signed reference**: its hash differs from
+    `logic_tile.lvs.json`'s `environment.reference_sha256`, so it must not
+    be compared to or substituted for that hash.
 - `flow/erc_supply_spec.json` — the `klt erc` **supply spec** for both the
   T1 checklist **item 11** (power delivery, structural —
   klayout-tools#2025, tracked by issues #51 and #4) and the
@@ -215,13 +232,15 @@ since the generic-cell `design/netlist/logic_tile_netlist.v` cannot
 topologically match a `sky130_fd_sc_hd`-built layout (see
 `design/README.md`). Precisely:
 
-- **What it checks**: every `sky130_fd_sc_hd` standard-cell instance is
-  abstracted to a pin-only black box on both sides (`klt extract
-  --abstract-cells 'sky130_fd_sc_hd__*' --def-net-names`), so the compare
-  is device/net/pin *topology* only — 44 standard-cell instances, 0
-  mismatches, `counts.pins`/`counts.nets` both sides matching once the
+- **What it checks**: every non-filler `sky130_fd_sc_hd` standard-cell
+  instance is abstracted to a pin-only black box on both sides (`klt
+  extract --abstract-cells 'sky130_fd_sc_hd__[!f]*' --def-net-names` — the
+  exact extraction pattern, its rationale and the operating instructions
+  for every mode are `flow/README.md`'s `flow/lvs.sh` section), so the
+  compare is device/net/pin *topology* only — 44 standard-cell instances,
+  0 mismatches, `counts.pins`/`counts.nets` both sides matching once the
   layout's internal, DEF-recovered net names are demoted from top-level
-  pins via `--pins` (see `flow/README.md`'s `flow/lvs.sh` section).
+  pins via `--pins`.
 - **Power connectivity (issue #69): `match`.** `klt lvs` also runs an
   inline power-connectivity check over the layout-side netlist, and
   `flow/lvs.sh` now leaves it on and refuses any report where it is not
@@ -244,9 +263,9 @@ topologically match a `sky130_fd_sc_hd`-built layout (see
   fixed it by keeping the abstracted well polygons as conductor. The
   extraction change is visible in the report: `counts.nets.layout` is 139,
   down from 146 under the 0.5.0 build, the 7 row-local well nets having
-  merged. The report was produced by klt `0.7.0+g4cbdfa769875`
-  (`RECORDED_LVS_KLT_VERSION` in `flow/tool_versions.sh`; PyPI
-  `klayout-tools==0.7.0`, 725 commits past the #2121 merge) with
+  merged. The report was first produced by klt `0.7.0+g4cbdfa769875` and
+  re-stamped under klt `0.8.0` (issue #228; `RECORDED_LVS_KLT_VERSION` in
+  `flow/tool_versions.sh`; PyPI `klayout-tools==0.8.0`) with
   `flow/lvs.sh --update-report`, against the unchanged
   `logic_tile.gds` (`sha256:38498092…`). What it does **not** cover:
   `VNB` (the p-substrate body) is not among the power pins — the
@@ -316,17 +335,14 @@ topologically match a `sky130_fd_sc_hd`-built layout (see
   `status: "match"` with 0 errors and 94 top-level pins on each side. Check mode (`./flow/lvs.sh`) under the same klt reproduces the
   committed report byte-for-byte; `flow/layout.sh`'s own diff inside it
   fails, as expected for the layout lineage.
-- **Escaped-identifier workaround**: this design's `generate`-block RTL
+- **Raw reference netlist**: this design's `generate`-block RTL
   (`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`) produces an as-built
   netlist whose internal names are Verilog *escaped* identifiers
-  (`\g_slice[0].u_slice/_01_`), which `klt lvs`'s
-  `reference.form = "gate-level-verilog"` converter misparses — a real,
-  generically-filed tool gap
-  ([`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371)).
-  `flow/sdf_sanitize_names.py` works around it with a
-  connectivity-preserving, name-only rewrite before the compare — see that
-  script's own header comment for why the rewrite cannot change the
-  verdict.
+  (`\g_slice[0].u_slice/_01_`). `klt lvs` reads that netlist unmodified
+  (issue #216).
+- **PDK revision**: this report pins `open_pdks f6eeac7d`, not the recorded
+  revision
+  ([ADR-0008](../spec/decisions/0008-lvs-reports-pdk-revision.md)).
 
 ## Power delivery network (issue #41)
 

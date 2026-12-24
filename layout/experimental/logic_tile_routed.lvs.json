@@ -12,6 +12,7 @@
     "topology.top_level_pins_anchored": 1
   },
   "category_error_counts": {},
+  "constant_nets_applied": null,
   "counts": {
     "devices": {
       "layout": 0,
@@ -37,7 +38,7 @@
     "extracted_netlist": null,
     "layout_sha256": "ca82ac48d89bd1a8b7c3e5e1c2b4a86ab152f2c95f4ed5d8266a41a15c8ebeb2",
     "netgen_binary": null,
-    "reference_sha256": "638e06c801dc0792a0f8047cdeee48a6a8dfc61b8d18a26110c316398bf1d9f6"
+    "reference_sha256": "2568a2e841c20b65ee441e3a2a60882eaf04af549d62248bf2b55ee03ab66e51"
   },
   "error_count": 0,
   "hints_applied": null,
@@ -1523,241 +1524,241 @@
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__FF_Q"
+      "reference": "G_SLICE[0]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___00_"
+      "reference": "G_SLICE[0]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___01_"
+      "reference": "G_SLICE[0]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___02_"
+      "reference": "G_SLICE[0]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___03_"
+      "reference": "G_SLICE[0]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___04_"
+      "reference": "G_SLICE[0]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___05_"
+      "reference": "G_SLICE[0]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___06_"
+      "reference": "G_SLICE[0]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___07_"
+      "reference": "G_SLICE[0]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE___08_"
+      "reference": "G_SLICE[0]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__FF_Q"
+      "reference": "G_SLICE[1]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___00_"
+      "reference": "G_SLICE[1]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___01_"
+      "reference": "G_SLICE[1]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___02_"
+      "reference": "G_SLICE[1]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___03_"
+      "reference": "G_SLICE[1]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___04_"
+      "reference": "G_SLICE[1]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___05_"
+      "reference": "G_SLICE[1]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___06_"
+      "reference": "G_SLICE[1]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___07_"
+      "reference": "G_SLICE[1]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE___08_"
+      "reference": "G_SLICE[1]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__FF_Q"
+      "reference": "G_SLICE[2]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___00_"
+      "reference": "G_SLICE[2]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___01_"
+      "reference": "G_SLICE[2]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___02_"
+      "reference": "G_SLICE[2]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___03_"
+      "reference": "G_SLICE[2]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___04_"
+      "reference": "G_SLICE[2]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___05_"
+      "reference": "G_SLICE[2]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___06_"
+      "reference": "G_SLICE[2]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___07_"
+      "reference": "G_SLICE[2]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE___08_"
+      "reference": "G_SLICE[2]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__FF_Q"
+      "reference": "G_SLICE[3]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___00_"
+      "reference": "G_SLICE[3]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___01_"
+      "reference": "G_SLICE[3]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___02_"
+      "reference": "G_SLICE[3]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___03_"
+      "reference": "G_SLICE[3]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___04_"
+      "reference": "G_SLICE[3]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___05_"
+      "reference": "G_SLICE[3]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___06_"
+      "reference": "G_SLICE[3]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___07_"
+      "reference": "G_SLICE[3]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE___08_"
+      "reference": "G_SLICE[3]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
@@ -1985,385 +1986,385 @@
       "heuristic": false,
       "layout": "U_SM/_001_",
       "pin": false,
-      "reference": "U_SM___001_"
+      "reference": "U_SM/_001_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_003_",
       "pin": false,
-      "reference": "U_SM___003_"
+      "reference": "U_SM/_003_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_005_",
       "pin": false,
-      "reference": "U_SM___005_"
+      "reference": "U_SM/_005_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_006_",
       "pin": false,
-      "reference": "U_SM___006_"
+      "reference": "U_SM/_006_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_008_",
       "pin": false,
-      "reference": "U_SM___008_"
+      "reference": "U_SM/_008_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_009_",
       "pin": false,
-      "reference": "U_SM___009_"
+      "reference": "U_SM/_009_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_010_",
       "pin": false,
-      "reference": "U_SM___010_"
+      "reference": "U_SM/_010_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_011_",
       "pin": false,
-      "reference": "U_SM___011_"
+      "reference": "U_SM/_011_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_012_",
       "pin": false,
-      "reference": "U_SM___012_"
+      "reference": "U_SM/_012_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_013_",
       "pin": false,
-      "reference": "U_SM___013_"
+      "reference": "U_SM/_013_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_014_",
       "pin": false,
-      "reference": "U_SM___014_"
+      "reference": "U_SM/_014_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_015_",
       "pin": false,
-      "reference": "U_SM___015_"
+      "reference": "U_SM/_015_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_016_",
       "pin": false,
-      "reference": "U_SM___016_"
+      "reference": "U_SM/_016_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_017_",
       "pin": false,
-      "reference": "U_SM___017_"
+      "reference": "U_SM/_017_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_018_",
       "pin": false,
-      "reference": "U_SM___018_"
+      "reference": "U_SM/_018_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_019_",
       "pin": false,
-      "reference": "U_SM___019_"
+      "reference": "U_SM/_019_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_020_",
       "pin": false,
-      "reference": "U_SM___020_"
+      "reference": "U_SM/_020_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_021_",
       "pin": false,
-      "reference": "U_SM___021_"
+      "reference": "U_SM/_021_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_022_",
       "pin": false,
-      "reference": "U_SM___022_"
+      "reference": "U_SM/_022_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_023_",
       "pin": false,
-      "reference": "U_SM___023_"
+      "reference": "U_SM/_023_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_024_",
       "pin": false,
-      "reference": "U_SM___024_"
+      "reference": "U_SM/_024_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_025_",
       "pin": false,
-      "reference": "U_SM___025_"
+      "reference": "U_SM/_025_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_026_",
       "pin": false,
-      "reference": "U_SM___026_"
+      "reference": "U_SM/_026_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_027_",
       "pin": false,
-      "reference": "U_SM___027_"
+      "reference": "U_SM/_027_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_028_",
       "pin": false,
-      "reference": "U_SM___028_"
+      "reference": "U_SM/_028_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_029_",
       "pin": false,
-      "reference": "U_SM___029_"
+      "reference": "U_SM/_029_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_030_",
       "pin": false,
-      "reference": "U_SM___030_"
+      "reference": "U_SM/_030_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_031_",
       "pin": false,
-      "reference": "U_SM___031_"
+      "reference": "U_SM/_031_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_032_",
       "pin": false,
-      "reference": "U_SM___032_"
+      "reference": "U_SM/_032_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_033_",
       "pin": false,
-      "reference": "U_SM___033_"
+      "reference": "U_SM/_033_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_034_",
       "pin": false,
-      "reference": "U_SM___034_"
+      "reference": "U_SM/_034_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_035_",
       "pin": false,
-      "reference": "U_SM___035_"
+      "reference": "U_SM/_035_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_036_",
       "pin": false,
-      "reference": "U_SM___036_"
+      "reference": "U_SM/_036_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_037_",
       "pin": false,
-      "reference": "U_SM___037_"
+      "reference": "U_SM/_037_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_038_",
       "pin": false,
-      "reference": "U_SM___038_"
+      "reference": "U_SM/_038_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_039_",
       "pin": false,
-      "reference": "U_SM___039_"
+      "reference": "U_SM/_039_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_040_",
       "pin": false,
-      "reference": "U_SM___040_"
+      "reference": "U_SM/_040_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_041_",
       "pin": false,
-      "reference": "U_SM___041_"
+      "reference": "U_SM/_041_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_042_",
       "pin": false,
-      "reference": "U_SM___042_"
+      "reference": "U_SM/_042_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_043_",
       "pin": false,
-      "reference": "U_SM___043_"
+      "reference": "U_SM/_043_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_044_",
       "pin": false,
-      "reference": "U_SM___044_"
+      "reference": "U_SM/_044_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_045_",
       "pin": false,
-      "reference": "U_SM___045_"
+      "reference": "U_SM/_045_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_046_",
       "pin": false,
-      "reference": "U_SM___046_"
+      "reference": "U_SM/_046_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_047_",
       "pin": false,
-      "reference": "U_SM___047_"
+      "reference": "U_SM/_047_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_048_",
       "pin": false,
-      "reference": "U_SM___048_"
+      "reference": "U_SM/_048_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_049_",
       "pin": false,
-      "reference": "U_SM___049_"
+      "reference": "U_SM/_049_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_050_",
       "pin": false,
-      "reference": "U_SM___050_"
+      "reference": "U_SM/_050_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_051_",
       "pin": false,
-      "reference": "U_SM___051_"
+      "reference": "U_SM/_051_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_052_",
       "pin": false,
-      "reference": "U_SM___052_"
+      "reference": "U_SM/_052_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_053_",
       "pin": false,
-      "reference": "U_SM___053_"
+      "reference": "U_SM/_053_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_054_",
       "pin": false,
-      "reference": "U_SM___054_"
+      "reference": "U_SM/_054_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_055_",
       "pin": false,
-      "reference": "U_SM___055_"
+      "reference": "U_SM/_055_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_056_",
       "pin": false,
-      "reference": "U_SM___056_"
+      "reference": "U_SM/_056_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_057_",
       "pin": false,
-      "reference": "U_SM___057_"
+      "reference": "U_SM/_057_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_058_",
       "pin": false,
-      "reference": "U_SM___058_"
+      "reference": "U_SM/_058_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_059_",
       "pin": false,
-      "reference": "U_SM___059_"
+      "reference": "U_SM/_059_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_060_",
       "pin": false,
-      "reference": "U_SM___060_"
+      "reference": "U_SM/_060_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_061_",
       "pin": false,
-      "reference": "U_SM___061_"
+      "reference": "U_SM/_061_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_062_",
       "pin": false,
-      "reference": "U_SM___062_"
+      "reference": "U_SM/_062_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_063_",
       "pin": false,
-      "reference": "U_SM___063_"
+      "reference": "U_SM/_063_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_064_",
       "pin": false,
-      "reference": "U_SM___064_"
+      "reference": "U_SM/_064_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_065_",
       "pin": false,
-      "reference": "U_SM___065_"
+      "reference": "U_SM/_065_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_066_",
       "pin": false,
-      "reference": "U_SM___066_"
+      "reference": "U_SM/_066_"
     },
     {
       "heuristic": false,
       "layout": "U_SM/_067_",
       "pin": false,
-      "reference": "U_SM___067_"
+      "reference": "U_SM/_067_"
     },
     {
       "heuristic": false,
@@ -2473,12 +2474,15 @@
     "combine_devices": false,
     "combine_devices_max_attempts": 5,
     "combine_devices_per_circuit": null,
+    "compare_mos_flavour": false,
     "compare_parameters": null,
+    "finfet_bulk": null,
     "flatten_layout": false,
     "flatten_reference": false,
     "netgen_setup": null,
     "parameter_tolerance": null,
     "power_connectivity": null,
+    "strict_top_level_pin_count": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -2530,21 +2534,24 @@
     },
     "klayout_version_mismatch": false,
     "pdk": {
+      "ambiguous_sources": [
+        "search root: ~/.volare"
+      ],
       "name": "sky130A",
       "source": "PDK_ROOT environment variable",
-      "version": "open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b"
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
     },
     "pin_order_sources": [
       {
         "cells": 437,
         "library": "sky130_fd_sc_hd",
-        "path": "/home/ubuntu/.volare/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice"
+        "path": "/home/ubuntu/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice"
       }
     ]
   },
   "reference_top": "LOGIC_TILE_ROUTED",
   "rtl_input_sha256": "sha256:0e7d4c702b06c7f4a3272cc60a95f4e1ec96c2fec7d74da66727738534a99f22",
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "match",
   "top": "LOGIC_TILE_ROUTED"
 }

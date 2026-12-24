@@ -12,6 +12,7 @@
     "topology.top_level_pins_anchored": 1
   },
   "category_error_counts": {},
+  "constant_nets_applied": null,
   "counts": {
     "devices": {
       "layout": 0,
@@ -37,7 +38,7 @@
     "extracted_netlist": null,
     "layout_sha256": "193095a101b08f37927cf1e8cfbaf0b3ef02459eb63047d6512734cb1fa5ef2d",
     "netgen_binary": null,
-    "reference_sha256": "f7fe4339211a9a9a871c96faed3ac7b1b051d98aad28e0fdeec3910ef59dc2e3"
+    "reference_sha256": "08953cd0729a2bf79d2750808aee466f16283a8097d3b283e14759912cdcb09e"
   },
   "error_count": 0,
   "hints_applied": null,
@@ -365,241 +366,241 @@
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE_FF_Q"
+      "reference": "G_SLICE[0]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__00_"
+      "reference": "G_SLICE[0]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__01_"
+      "reference": "G_SLICE[0]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__02_"
+      "reference": "G_SLICE[0]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__03_"
+      "reference": "G_SLICE[0]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__04_"
+      "reference": "G_SLICE[0]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__05_"
+      "reference": "G_SLICE[0]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__06_"
+      "reference": "G_SLICE[0]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__07_"
+      "reference": "G_SLICE[0]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[0]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_0__U_SLICE__08_"
+      "reference": "G_SLICE[0]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE_FF_Q"
+      "reference": "G_SLICE[1]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__00_"
+      "reference": "G_SLICE[1]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__01_"
+      "reference": "G_SLICE[1]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__02_"
+      "reference": "G_SLICE[1]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__03_"
+      "reference": "G_SLICE[1]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__04_"
+      "reference": "G_SLICE[1]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__05_"
+      "reference": "G_SLICE[1]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__06_"
+      "reference": "G_SLICE[1]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__07_"
+      "reference": "G_SLICE[1]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[1]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_1__U_SLICE__08_"
+      "reference": "G_SLICE[1]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE_FF_Q"
+      "reference": "G_SLICE[2]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__00_"
+      "reference": "G_SLICE[2]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__01_"
+      "reference": "G_SLICE[2]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__02_"
+      "reference": "G_SLICE[2]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__03_"
+      "reference": "G_SLICE[2]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__04_"
+      "reference": "G_SLICE[2]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__05_"
+      "reference": "G_SLICE[2]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__06_"
+      "reference": "G_SLICE[2]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__07_"
+      "reference": "G_SLICE[2]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[2]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_2__U_SLICE__08_"
+      "reference": "G_SLICE[2]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/FF_Q",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE_FF_Q"
+      "reference": "G_SLICE[3]_U_SLICE/FF_Q"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_00_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__00_"
+      "reference": "G_SLICE[3]_U_SLICE/_00_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_01_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__01_"
+      "reference": "G_SLICE[3]_U_SLICE/_01_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_02_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__02_"
+      "reference": "G_SLICE[3]_U_SLICE/_02_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_03_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__03_"
+      "reference": "G_SLICE[3]_U_SLICE/_03_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_04_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__04_"
+      "reference": "G_SLICE[3]_U_SLICE/_04_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_05_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__05_"
+      "reference": "G_SLICE[3]_U_SLICE/_05_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_06_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__06_"
+      "reference": "G_SLICE[3]_U_SLICE/_06_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_07_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__07_"
+      "reference": "G_SLICE[3]_U_SLICE/_07_"
     },
     {
       "heuristic": false,
       "layout": "G_SLICE[3]_U_SLICE/_08_",
       "pin": false,
-      "reference": "G_SLICE_3__U_SLICE__08_"
+      "reference": "G_SLICE[3]_U_SLICE/_08_"
     },
     {
       "heuristic": false,
@@ -1201,12 +1202,15 @@
     "combine_devices": false,
     "combine_devices_max_attempts": 5,
     "combine_devices_per_circuit": null,
+    "compare_mos_flavour": false,
     "compare_parameters": null,
+    "finfet_bulk": null,
     "flatten_layout": false,
     "flatten_reference": false,
     "netgen_setup": null,
     "parameter_tolerance": null,
     "power_connectivity": null,
+    "strict_top_level_pin_count": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -1254,21 +1258,24 @@
     },
     "klayout_version_mismatch": false,
     "pdk": {
+      "ambiguous_sources": [
+        "search root: ~/.volare"
+      ],
       "name": "sky130A",
       "source": "PDK_ROOT environment variable",
-      "version": "open_pdks c6d73a35f524070e85faff4a6a9eef49553ebc2b"
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
     },
     "pin_order_sources": [
       {
         "cells": 437,
         "library": "sky130_fd_sc_hd",
-        "path": "/home/ubuntu/.volare/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice"
+        "path": "/home/ubuntu/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice"
       }
     ]
   },
   "reference_top": "LOGIC_TILE",
   "rtl_input_sha256": "sha256:6ed88bcf8c0945fe0fdffa60802dbe68531b30454cb3fdf89fc2935ce1607fd8",
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "match",
   "top": "LOGIC_TILE"
 }
