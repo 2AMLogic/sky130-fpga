@@ -133,6 +133,15 @@ class T(unittest.TestCase):
         self.addCleanup(lambda: (A.ALLOWED_INPUT_DRIFT.clear(), A.ALLOWED_INPUT_DRIFT.update(orig)))
         self.assertEqual(self.run_audit().failures, [])
 
+    def test_digest_scoped_drift_allows_only_reviewed_bytes(self):
+        self.rec("a.md", "A", h=STALE)
+        orig = dict(A.ALLOWED_INPUT_DRIFT)
+        self.addCleanup(lambda: (A.ALLOWED_INPUT_DRIFT.clear(), A.ALLOWED_INPUT_DRIFT.update(orig)))
+        A.ALLOWED_INPUT_DRIFT[("A", "in.txt")] = {"reviewed_hash": GOOD, "reason": "reviewed"}
+        self.assertEqual(self.run_audit().failures, [])
+        (self.tmp / "in.txt").write_bytes(b"a later, unreviewed edit\n")
+        self.fails(self.run_audit(), "A: in.txt no longer hashes")
+
 
 def run(files):
     with tempfile.TemporaryDirectory() as d:
