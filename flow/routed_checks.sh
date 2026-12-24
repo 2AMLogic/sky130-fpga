@@ -18,8 +18,9 @@
 #   DRC  klt drc  (same deck/flags as flow/drc.sh)         -> .drc.json
 #   LVS  klt extract + klt lvs against the committed as-built netlist
 #        layout/experimental/logic_tile_routed.v, same pipeline as
-#        flow/lvs.sh (flow/lvs_sanitize_verilog.py, lvs_declared_pins.py,
-#        abstract non-filler sky130_fd_sc_hd cells)         -> .lvs.json
+#        flow/lvs.sh
+#        (lvs_declared_pins.py, abstract non-filler
+#        sky130_fd_sc_hd cells)                             -> .lvs.json
 #   ERC  klt erc with the existing flow/erc_supply_spec.json -> .erc.json
 #   pitch flow/routed_pitch.py on the committed DEF + par.json -> .pitch.json
 # Trimming reuses flow/{drc,lvs,erc}_report_trim.py unchanged.
@@ -91,7 +92,8 @@ python3 "$SCRIPT_DIR/drc_report_trim.py" "$BUILD_DIR/drc.raw" "$BUILD_DIR/${TOP}
 
 # --- LVS ------------------------------------------------------------------
 echo "=== klt extract + klt lvs ${TOP} (committed as-built netlist; experimental observation) ==="
-python3 "$SCRIPT_DIR/lvs_sanitize_verilog.py" "$NETLIST" "$BUILD_DIR/${TOP}.sanitized.v"
+# The committed netlist is the reference, unmodified (issue #216).
+cp "$NETLIST" "$BUILD_DIR/${TOP}.reference.v"
 DECLARED_PINS="$(python3 "$SCRIPT_DIR/lvs_declared_pins.py" "$NETLIST")"
 klt extract "$GDS" --deck sky130 \
     --abstract-cells "${STD_CELL_LIBRARY}__[!f]*" --def-net-names \
@@ -104,7 +106,7 @@ cat > "$BUILD_DIR/lvs_request.json" <<EOF
   "engine": "klayout",
   "layout": { "netlist": "${TOP}.gate.spice", "top": "${TOP}" },
   "reference": {
-    "netlist": "${TOP}.sanitized.v",
+    "netlist": "${TOP}.reference.v",
     "top": "${TOP}",
     "form": "gate-level-verilog",
     "library": "${STD_CELL_LIBRARY}"

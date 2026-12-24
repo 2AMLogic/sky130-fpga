@@ -6,7 +6,7 @@
 # T1 item 4 (LVS clean) of docs/design-evidence-tiers.md in
 # 2AMLogic/klayout-tools, per issue #12. The full operating instructions
 # (the reference-netlist form, why the layout and its reference must come
-# from the same run, the escaped-identifier workaround, the
+# from the same run, the
 # power-connectivity gate, the $PDK_ROOT auto-export) live in
 # flow/README.md's "flow/lvs.sh" section, and what the committed report
 # does and does not claim lives in layout/README.md's "LVS scope,
@@ -192,11 +192,15 @@ if [[ ! -s "$SYNTH_RESPONSE" ]]; then
     exit 1
 fi
 
-# --- 2. Work around the escaped-identifier parsing gap (klayout-tools#1371) ---
+# --- 2. Stage the reference netlist ---
+#
+# The as-built netlist goes to `klt lvs` unmodified: klayout-tools#1371
+# (escaped identifiers in gate-level-verilog references) is fixed upstream,
+# so no rename pass is needed (issue #216). It is copied beside the request
+# file because `klt lvs` resolves relative paths against that directory.
 
-SANITIZED_NETLIST="$LVS_BUILD_DIR/${TOP_MODULE}.sanitized.v"
-echo "=== sanitizing escaped identifiers (klayout-tools#1371 workaround) ==="
-python3 "$SCRIPT_DIR/lvs_sanitize_verilog.py" "$AS_BUILT_NETLIST" "$SANITIZED_NETLIST"
+REFERENCE_NETLIST="$LVS_BUILD_DIR/${TOP_MODULE}.reference.v"
+cp "$AS_BUILT_NETLIST" "$REFERENCE_NETLIST"
 
 DECLARED_PINS="$(python3 "$SCRIPT_DIR/lvs_declared_pins.py" "$AS_BUILT_NETLIST")"
 
@@ -268,7 +272,7 @@ cat > "$LVS_REQUEST" <<EOF
   "engine": "klayout",
   "layout": { "netlist": "$(basename "$GATE_SPICE")", "top": "${TOP_MODULE}" },
   "reference": {
-    "netlist": "$(basename "$SANITIZED_NETLIST")",
+    "netlist": "$(basename "$REFERENCE_NETLIST")",
     "top": "${TOP_MODULE}",
     "form": "gate-level-verilog",
     "library": "${STD_CELL_LIBRARY}"

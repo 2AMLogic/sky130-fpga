@@ -64,7 +64,7 @@ Tile physical design — GDS + routed DEF + DRC/LVS/ERC reports.
     reg_sel, rst`), not in `design/rtl/logic_tile.v`'s order
     (`clk, rst, ce, in, lut_init, reg_sel, out`). Instantiate it by port
     name only; a positional instantiation would mis-wire silently.
-  - **Not the signed reference**: its sanitized hash differs from
+  - **Not the signed reference**: its hash differs from
     `logic_tile.lvs.json`'s `environment.reference_sha256`, so it must not
     be compared to or substituted for that hash.
 - `flow/erc_supply_spec.json` — the `klt erc` **supply spec** for both the
@@ -335,17 +335,14 @@ topologically match a `sky130_fd_sc_hd`-built layout (see
   `status: "match"` with 0 errors and 94 top-level pins on each side. Check mode (`./flow/lvs.sh`) under the same klt reproduces the
   committed report byte-for-byte; `flow/layout.sh`'s own diff inside it
   fails, as expected for the layout lineage.
-- **Escaped-identifier workaround**: this design's `generate`-block RTL
+- **Raw reference netlist**: this design's `generate`-block RTL
   (`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`) produces an as-built
   netlist whose internal names are Verilog *escaped* identifiers
-  (`\g_slice[0].u_slice/_01_`), which `klt lvs`'s
-  `reference.form = "gate-level-verilog"` converter misparses — a real,
-  generically-filed tool gap
-  ([`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371)).
-  `flow/lvs_sanitize_verilog.py` works around it with a
-  connectivity-preserving, name-only rewrite before the compare — see that
-  script's own header comment for why the rewrite cannot change the
-  verdict.
+  (`\g_slice[0].u_slice/_01_`). `klt lvs` reads that netlist unmodified
+  (issue #216).
+- **PDK revision**: this report pins `open_pdks f6eeac7d`, not the recorded
+  revision
+  ([ADR-0008](../spec/decisions/0008-lvs-reports-pdk-revision.md)).
 
 ## Power delivery network (issue #41)
 

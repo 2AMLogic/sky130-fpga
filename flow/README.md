@@ -51,7 +51,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `synth.sh` | generic-cell netlist | - |
 | `layout.sh`, `synth_request.py`, `par_request.py`, `par_report_trim.py`, `gds_canonicalize.py` | `layout/logic_tile.gds`, `.def`, `.par.json` | - |
 | `drc.sh`, `drc_report_trim.py` | `layout/logic_tile.drc.json` | - |
-| `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py`, `lvs_sanitize_verilog.py` | `layout/logic_tile.lvs.json` | - |
+| `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py` | `layout/logic_tile.lvs.json` | - |
 | `erc.sh`, `erc_report_trim.py`, `erc_supply_spec.json` | `layout/logic_tile.erc.json` | - |
 | `sta-sweep.sh`, `sta_report_trim.py`, `sta_sanitize_names.py`, `sta_envelope_check.py` | `measurements/timing-characterization/logic_tile.sta.json` | - |
 | `sta_path_identity.py`, `sta_path_identity_job.py` | `measurements/timing-characterization-experimental/path-identity/` (EXPERIMENTAL, issue #117): the composed tile's binding-path identity -- two 18-corner `klt sta` requests over the committed DEF and SPEF, one with every `cfg[...]` input excluded. The `klt sta` runs are made on the Spot heavy image (`repo-script`, 2am#6548); `stage` / `summarize` / `table` are the worker-side phases | `flow-evidence.yml` (unit test only; the fleet run is not run in CI) |
@@ -222,6 +222,11 @@ double-check on top of the in-artifact pins and the stated pin for the
 ERC claim. T1 checklist item 9 ("every claimed measurement has a
 committed testbench and a pinned PDK version") is what this is for; the
 full claim-by-claim walk is `measurements/claim-traceability.md`.
+
+**The two LVS reports** (`layout/logic_tile.lvs.json`,
+`layout/experimental/logic_tile_routed.lvs.json`) pin `open_pdks f6eeac7d` under
+[ADR-0008](../spec/decisions/0008-lvs-reports-pdk-revision.md), so their check
+mode reports a `provenance.pdk` difference on the recorded revision.
 
 **The one deliberate exception (issue #117):** the composed-tile
 path-identity evidence under
@@ -794,16 +799,14 @@ local `openroad` installs are thin Docker wrappers that only mount
 shell, even when `klt pdk find` itself resolves the PDK fine via a
 different search path.
 
-**Friction encountered — escaped identifiers.** This design's
-`generate`-block RTL (`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`)
-produces an as-built netlist whose internal net/instance names are
-Verilog *escaped* identifiers containing `[`, `]`, `.`, `/` — a real `klt
-lvs` parsing gap in its `reference.form = "gate-level-verilog"` converter,
-filed generically as
-[`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371).
-`flow/lvs_sanitize_verilog.py` works around this with a
-connectivity-preserving, name-only rewrite before handing the netlist to
-`klt lvs`. `flow/lvs_declared_pins.py` derives the layout side's `--pins`
+**Escaped identifiers.** This design's `generate`-block RTL
+(`design/rtl/logic_tile.v`'s `g_slice[N].u_slice`) produces an as-built
+netlist whose internal net/instance names are Verilog *escaped* identifiers
+containing `[`, `]`, `.`, `/`. Both LVS flows hand that netlist to `klt lvs`
+unmodified. The rename pass that used to work around
+[`2AMLogic/klayout-tools#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371)
+was removed once the gap was fixed upstream (issue #216).
+`flow/lvs_declared_pins.py` derives the layout side's `--pins`
 allow-list from the same as-built netlist's own port declarations, since a
 flat `klt extract` promotes every DEF-recovered internal net name to a
 top-level pin by default. `flow/lvs_report_trim.py` strips local-path and
@@ -1023,7 +1026,7 @@ generically:
   Measured here: 40 of 152 `*D_NET` blocks, including every net on the
   critical path. Same family as
   [`#1371`](https://github.com/2AMLogic/klayout-tools/issues/1371), the
-  LVS-side gap `flow/lvs_sanitize_verilog.py` already works around.
+  LVS-side gap klayout-tools#1371 covered, since fixed upstream.
 - [`klayout-tools#1624`](https://github.com/2AMLogic/klayout-tools/issues/1624)
   — `klt sta` reported `spef_annotation.annotation_complete: true` for a
   SPEF whose annotation OpenSTA's `read_spef` then discarded entirely,
@@ -1307,7 +1310,7 @@ Runs the pinned `klt drc`, `klt extract` + `klt lvs`, and `klt erc` (existing
 `flow/erc_supply_spec.json`, unchanged) against the **committed**
 `layout/experimental/logic_tile_routed.gds` and its committed as-built
 netlist, reusing `flow/drc_report_trim.py`, `lvs_report_trim.py`,
-`erc_report_trim.py`, `lvs_sanitize_verilog.py`, `lvs_declared_pins.py`,
+`erc_report_trim.py`, `lvs_declared_pins.py`,
 `pdk_root.sh` and `tool_versions.sh` (no copies). It never regenerates the
 layout. `flow/routed_pitch.py` additionally extracts the DEF track pitch,
 routed segments/length per layer, via counts and utilization.

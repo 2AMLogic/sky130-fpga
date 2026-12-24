@@ -409,6 +409,20 @@ PDK_NULL_UPSTREAM_GAP = {
 # revision (issue #269). The same path at a third revision, another path at
 # this one, or a differing deck each FAIL.
 ALLOWED_PDK_DRIFT = {
+    "layout/logic_tile.lvs.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "reason": (
+            "spec/decisions/0008 (operator ruling 2026-12-23, issue #216): LVS report "
+            "regenerated from the raw reference netlist"
+        ),
+    },
+    "layout/experimental/logic_tile_routed.lvs.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "reason": (
+            "spec/decisions/0008 (operator ruling 2026-12-23, issue #216): LVS report "
+            "regenerated from the raw reference netlist"
+        ),
+    },
     "measurements/timing-characterization-experimental/path-identity/unexcluded.sta.json": {
         "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
         "deck_hashes_from": "measurements/timing-characterization-experimental/logic_tile_routed.sta.json",

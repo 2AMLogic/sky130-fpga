@@ -25,6 +25,9 @@ Ratified tile/fabric spec + decision records.
   — decision record: proposed ruling that a small standalone-FPGA
   configuration is out of scope for now, with what it waits on and an
   indicative area extrapolation from the measured composed tile.
+- [`decisions/0008-lvs-reports-pdk-revision.md`](decisions/0008-lvs-reports-pdk-revision.md)
+  — decision record: the two LVS reports pin `open_pdks f6eeac7d`, by
+  operator ruling.
 - [`tile-spec.md`](tile-spec.md) — draft LUT4-class tile spec (LUT count, FF
   arrangement, carry support, switch-matrix routing target) and the
   2×2–4×4 demonstration fabric target.

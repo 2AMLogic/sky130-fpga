@@ -104,12 +104,11 @@ questions at the end of this file.
   `measurements/timing-characterization-experimental/records/` and the
   experimental README update. Held for placement on a host that can submit
   the run (see the issue).
-- **Raw LVS reference netlists** (#216, PR #217). Done when both the as-built
-  and routed LVS checks pass on unsanitized reference netlists and
-  `flow/lvs_sanitize_verilog.py` is removed. Both recorded upstream blockers
-  are closed; PR #217 conflicts with `main` and waits on a human decision
-  (rebase and re-run, or release the hold). #254 (remove the stranded
-  `def-unescape` CLI mode) is parked behind #216.
+- **Raw LVS reference netlists** (#216, PR #217). Both the as-built and routed
+  LVS checks pass on unsanitized reference netlists and the LVS rename script
+  is removed ([ADR-0008](spec/decisions/0008-lvs-reports-pdk-revision.md)).
+  Done when PR #217 merges. #254 (remove the stranded `def-unescape` CLI mode)
+  is parked behind #216.
 - **Bound `flow/sdf-resim.sh` with `SIM_TIMEOUT_SECONDS`** (#162). Done per the
   issue's acceptance list. Unblocked once the layout decision gives the script
   a geometry it can reproduce.
