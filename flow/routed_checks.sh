@@ -18,8 +18,9 @@
 #   DRC  klt drc  (same deck/flags as flow/drc.sh)         -> .drc.json
 #   LVS  klt extract + klt lvs against the committed as-built netlist
 #        layout/experimental/logic_tile_routed.v, same pipeline as
-#        flow/lvs.sh (lvs_declared_pins.py,
-#        abstract non-filler sky130_fd_sc_hd cells)         -> .lvs.json
+#        flow/lvs.sh
+#        (lvs_declared_pins.py, abstract non-filler
+#        sky130_fd_sc_hd cells)                             -> .lvs.json
 #   ERC  klt erc with the existing flow/erc_supply_spec.json -> .erc.json
 #   pitch flow/routed_pitch.py on the committed DEF + par.json -> .pitch.json
 # Trimming reuses flow/{drc,lvs,erc}_report_trim.py unchanged.

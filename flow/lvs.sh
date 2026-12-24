@@ -6,7 +6,7 @@
 # T1 item 4 (LVS clean) of docs/design-evidence-tiers.md in
 # 2AMLogic/klayout-tools, per issue #12. The full operating instructions
 # (the reference-netlist form, why the layout and its reference must come
-# from the same run, the the
+# from the same run, the
 # power-connectivity gate, the $PDK_ROOT auto-export) live in
 # flow/README.md's "flow/lvs.sh" section, and what the committed report
 # does and does not claim lives in layout/README.md's "LVS scope,
