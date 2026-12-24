@@ -9,6 +9,14 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #475**: refactor(flow): remove the stranded def-unescape CLI mode
+- **PR #217**: refactor(flow): feed raw netlists to LVS and remove the rename pass
+- **Issue #474** (closed): flow/sta_sanitize_names.py docstring still names the deleted flow/lvs_sanitize_verilog.py
+- **Issue #254** (closed): Remove the stranded def-unescape CLI mode: superseded by def-connections since klt 0.6.0, zero callers
+- **Issue #216** (closed): Consolidate lvs_sanitize_verilog.py into the shared netlist sanitizer (two rename rules for one netlist)
+
 ### 2026-12-23
 
 - **PR #472**: fix(flow): pin librelane beside the FABulous venv install
