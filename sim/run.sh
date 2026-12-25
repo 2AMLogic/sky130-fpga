@@ -178,6 +178,10 @@ run_pyunit test_output_route \
     "boundary output-route diagnostic stream generator unit tests (flow/test_output_route.py, issue #180)" \
     "boundary output-route diagnostic generator unit tests failed"
 
+run_pyunit test_tile_hops \
+    "inter-tile hop checker unit tests (flow/test_tile_hops.py, issue #477)" \
+    "inter-tile hop checker unit tests failed"
+
 echo "=== bitstream fixtures reproduce from committed FASM (flow/fasm_to_bitstream.py check) ==="
 if ! python3 "$BS_TOOL" check "$BS_DIR"; then
     echo "error: committed sim/bitstream fixtures drifted from the assembler output" >&2
