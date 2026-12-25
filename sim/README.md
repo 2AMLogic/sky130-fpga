@@ -355,6 +355,17 @@ FABulous's `bit_gen genBitstream`, and replays it through
 switch matrix only: no timing claim and no ADR-0004/0005 conformance claim.
 Evidence: `sim/fabric_bitstream_results.txt` (append-only).
 
+The same script then replays a second design (issue #477, same experimental
+label and stand-in matrix), `design/fabulous/nextpnr/tile_ring.v`: a registered
+ring with one flip-flop in each of the four LOGIC4 tiles. `flow/tile_hops.py`
+fails unless cell-to-cell nets cross LOGIC4 boundaries going N, E, S and W
+(CAP loop-backs and U-turns do not count) and writes the wires used to
+`tile_ring.hops`. `sim/tb_fabric_ring.v` clocks the fabric and makes 316
+registered-behaviour checks. Flop values are unspecified until the bench resets
+them (no initial value in the BEL RTL). Two perturbed streams must fail with
+pinned counts: one clears a flip-flop-select bit, one flips a routing bit on a
+crossing. This does not close G5.
+
 ## Gate-level / SDF-annotated coverage (T1 item 7, issue #29)
 
 `./flow/sdf-resim.sh` re-runs `tb_logic_tile.v` **unmodified**, gate-level,

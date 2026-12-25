@@ -1,0 +1,56 @@
+# routing for net '$PACKER_GND'
+
+
+# routing for net '$PACKER_VCC'
+
+
+# routing for net 'q2'
+
+X1Y2.W1END0.LA_I0
+X2Y2.LA_O.W1BEG0
+X2Y2.W1BEG0.W1END0
+
+# routing for net 'q1'
+
+X2Y1.LA_O.S1BEG0
+X2Y1.S1BEG0.S1END0
+X2Y2.S1END0.LA_I0
+
+# routing for net 'q0'
+
+X1Y1.LA_O.E1BEG0
+X1Y1.E1BEG0.E1END0
+X2Y1.E1END0.LA_I0
+
+# routing for net 'q3'
+
+X1Y1.N1END0.LA_I0
+X1Y2.LA_O.N1BEG0
+X1Y2.N1BEG0.N1END0
+
+# config for cell '$PACKER_GND_DRV'
+
+
+# config for cell '$PACKER_VCC_DRV'
+
+
+# config for cell 'u3'
+
+X1Y2.A.INIT[15:0] = 'b1010101010101010
+X1Y2.A.FF
+
+# config for cell 'u2'
+
+X2Y2.A.INIT[15:0] = 'b1010101010101010
+X2Y2.A.FF
+
+# config for cell 'u1'
+
+X2Y1.A.INIT[15:0] = 'b1010101010101010
+X2Y1.A.FF
+
+# config for cell 'u0'
+
+X1Y1.A.INIT[15:0] = 'b0110011001100110
+X1Y1.A.FF
+

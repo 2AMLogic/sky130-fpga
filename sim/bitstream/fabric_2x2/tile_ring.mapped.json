@@ -1,0 +1,75 @@
+{
+ "cells": [
+  {
+   "bel": "X1Y1/A",
+   "ff": "1",
+   "init": "0110011001100110",
+   "type": "lut4_ff_bel"
+  },
+  {
+   "bel": "X1Y2/A",
+   "ff": "1",
+   "init": "1010101010101010",
+   "type": "lut4_ff_bel"
+  },
+  {
+   "bel": "X2Y1/A",
+   "ff": "1",
+   "init": "1010101010101010",
+   "type": "lut4_ff_bel"
+  },
+  {
+   "bel": "X2Y2/A",
+   "ff": "1",
+   "init": "1010101010101010",
+   "type": "lut4_ff_bel"
+  }
+ ],
+ "nets": [
+  {
+   "pins": [
+    "X1Y1/A.I0",
+    "X1Y2/A.O"
+   ],
+   "pips": [
+    "X1Y1.N1END0.LA_I0",
+    "X1Y2.LA_O.N1BEG0",
+    "X1Y2.N1BEG0.N1END0"
+   ]
+  },
+  {
+   "pins": [
+    "X1Y1/A.O",
+    "X2Y1/A.I0"
+   ],
+   "pips": [
+    "X1Y1.E1BEG0.E1END0",
+    "X1Y1.LA_O.E1BEG0",
+    "X2Y1.E1END0.LA_I0"
+   ]
+  },
+  {
+   "pins": [
+    "X1Y2/A.I0",
+    "X2Y2/A.O"
+   ],
+   "pips": [
+    "X1Y2.W1END0.LA_I0",
+    "X2Y2.LA_O.W1BEG0",
+    "X2Y2.W1BEG0.W1END0"
+   ]
+  },
+  {
+   "pins": [
+    "X2Y1/A.O",
+    "X2Y2/A.I0"
+   ],
+   "pips": [
+    "X2Y1.LA_O.S1BEG0",
+    "X2Y1.S1BEG0.S1END0",
+    "X2Y2.S1END0.LA_I0"
+   ]
+  }
+ ],
+ "ports": []
+}

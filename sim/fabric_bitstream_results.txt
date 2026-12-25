@@ -48,3 +48,44 @@
 
   Experimental coverage on the stand-in switch matrix. Timing, layout, DRC
   and LVS were NOT-RUN. G5/G6 remain open for the ratified fabric.
+
+2026-12-25  sim/tb_fabric_ring.v  (issue #477, EXPERIMENTAL)
+  Label: experimental 2x2 LOGIC4 fabric on the same-index stand-in switch
+  matrix (design/fabulous/Tile/LOGIC4/LOGIC4_switch_matrix.list; ADR-0004
+  Proposed). RTL simulation; no timing, layout, DRC or LVS claim. G5/G6
+  remain open for the ratified fabric.
+  Reproduce with ./flow/fabric_bitstream.sh (also run by ./flow/bitstream.sh).
+  Same tool pins as the 2026-11-20 record above.
+
+  Design design/fabulous/nextpnr/tile_ring.v: a registered ring with one FF=1
+  cell in each of the four LOGIC4 tiles, placed by BEL attributes.
+  Cell-to-cell wires, from the routed netlist whose pips the assembler
+  requires to equal the FASM's (flow/tile_hops.py, golden tile_ring.hops):
+    u0 X1Y1/A -> u1 X2Y1/A   X1Y1.E1BEG0 -> X2Y1.E1END0   east
+    u1 X2Y1/A -> u2 X2Y2/A   X2Y1.S1BEG0 -> X2Y2.S1END0   south
+    u2 X2Y2/A -> u3 X1Y2/A   X2Y2.W1BEG0 -> X1Y2.W1END0   west
+    u3 X1Y2/A -> u0 X1Y1/A   X1Y2.N1BEG0 -> X1Y1.N1END0   north
+
+  PASS: tile_ring.bin equals FABulous bit_gen genBitstream on the unfiltered
+        nextpnr FASM, 984 bytes. SHA-256
+        bf22689beab19424ae4b4a32154f3881904b352f9657ebe53bb6dcb0d99e5d0c
+  PASS: tb_fabric_ring (316 checks, 0 failures, 0 off-edge changes)
+        ConfigMem readback equals tile_ring.cfg. The bench forces SR, EN, the
+        unconnected LUT pins and u0's I1 (the value XORed into the ring), and
+        clocks eFPGA_top.CLK, which is also the fabric UserCLK. One clock with
+        SR=1 sets every flop to 0; then a load of 1,0,1,1, two laps, three
+        held cycles (EN=0), a lap inverting the feedback, a lap circulating,
+        and a reset with EN=1. Each output is sampled before the rising edge,
+        after it and after the falling edge.
+        After configuration and before that reset the outputs are unspecified
+        (lut4_ff_bel has no initial value and the flops see CLK edges while
+        the stream loads). This simulation read xxxx there; nothing is checked.
+  FAIL (expected): ring_ff.bin, u2's flip-flop-select bit cleared (cfg bit
+        490): 316 checks, 147 failures, 14 off-edge changes. SHA-256
+        5d5c1b14a4dfbe65844d68378bb0ae3e6b77689b3a73eba9de0081f2bf460db9
+  FAIL (expected): ring_route.bin, one select bit of the X1Y1 E1BEG0 mux
+        flipped (cfg bit 80; the u0 -> u1 crossing then selects W1END0 instead
+        of LA_O): 316 checks, 272 failures, 0 off-edge changes. SHA-256
+        14900c59dbb33db1e62fcf1da5c0e9a483fd726c59904706e628b8029f4c51d5
+  PASS: the six-LUT record above reproduces unchanged (96/0, perturbed 96/32),
+        as do all committed fixtures (./flow/bitstream.sh exit 0).
