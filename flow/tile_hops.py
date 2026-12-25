@@ -91,6 +91,9 @@ def report(rows):
     for driver, sink, hops in rows:
         wires = ", ".join(f"{st}.{sw}->{dt}.{dw}" for st, sw, dt, dw in hops)
         lines.append(f"NET {driver} -> {sink}: {wires or 'no counted hop'}")
+    # Assumption: a wire's first letter (E1BEG0 -> E) is its compass direction.
+    # It is not cross-checked against the tile coordinates, so a fabric with
+    # transposed wire names would pass.
     found = {h[1][0] for _, _, hops in rows for h in hops}
     lines.append("DIRECTIONS " + " ".join(d for d in DIRECTIONS if d in found))
     return "\n".join(lines) + "\n", [d for d in DIRECTIONS if d not in found]
