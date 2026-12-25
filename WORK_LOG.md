@@ -9,6 +9,11 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #479**: sim: registered 2x2 ring replay crossing tiles in all four directions
+- **Issue #477** (closed): Extend the 2x2 fabric replay to a registered design that crosses tiles in all four directions
+
 ### 2026-12-24
 
 - **PR #475**: refactor(flow): remove the stranded def-unescape CLI mode
