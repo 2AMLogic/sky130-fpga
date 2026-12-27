@@ -746,6 +746,18 @@ class PublishCommand(unittest.TestCase):
         self.assertIn("`ss_n40C_1v76` | no qualifying timed path | n/a | n/a | n/a | n/a | n/a |",
                       S.segment_table(summary))
 
+    def test_publishing_twice_over_the_same_tree_is_a_no_op(self):
+        """The default --out-dir is the committed directory, so the documented
+        command is re-run over the tree it just wrote (judge review, #481)."""
+        job_dir, _ = synthetic_segment_job_dir(self.root)
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 0)
+        before = {p.relative_to(out_dir): p.read_bytes() for p in out_dir.rglob("*") if p.is_file()}
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 0)
+        after = {p.relative_to(out_dir): p.read_bytes() for p in out_dir.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertEqual(len(after), len(S.CORNERS) * len(S.CORNER_FILES) + len(S.JOB_FILES) + 1)
+
     def test_gate_failure_writes_nothing(self):
         job_dir, _ = synthetic_segment_job_dir(self.root)
         (job_dir / "ff_100C_1v95" / "annotation.txt").write_text("", encoding="utf-8")

@@ -929,14 +929,16 @@ def publish_command(job_dir: Path, out_dir: Path, shard_dir, reference_path: Pat
             spot[name] = load_json(shard_dir / name)
 
     summary = segment_summary(job_dir, manifest, environment, spot, excluded_count)
-    out_dir.mkdir(parents=True)
+    # Idempotent on purpose: the same collected job publishes the same bytes,
+    # so re-running the documented command over the tree it wrote is a no-op.
+    out_dir.mkdir(parents=True, exist_ok=True)
     for name in JOB_FILES:
         shutil.copy2(job_dir / name, out_dir / name)
     for name, dest in SHARD_FILES.items():
         if name in spot:
             write_json(out_dir / dest, spot[name])
     for corner in CORNERS:
-        (out_dir / corner).mkdir()
+        (out_dir / corner).mkdir(exist_ok=True)
         for name in CORNER_FILES:
             shutil.copy2(job_dir / corner / name, out_dir / corner / name)
     write_json(out_dir / "summary.json", summary)
