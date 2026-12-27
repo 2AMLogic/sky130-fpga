@@ -2,6 +2,19 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-27
+
+- **PR #235**: refactor: share stream-generator scaffolding in flow/_stream_gen.py
+- **Issue #234** (closed): Consolidate duplicated scaffolding across the four flow/ stream generators
+- **PR #233**: build: re-stamp LVS/STA evidence under klt 0.8.0, cite functional-verification for T1 item 5
+- **Issue #228** (closed): Reconcile committed evidence with klt 0.8.0 (item 5 functional-verification, LVS anchor_top_level_pins)
+- **PR #229**: build: pin signoff grader to klayout-tools 0.8.0 and regenerate tier report
+- **Issue #227** (closed): Bump klayout-tools pin 0.5.0, 0.7.0, 7755612adb51 → 0.8.0
+- **PR #226**: refactor: share one load_module helper across flow scripts and tests
+- **Issue #225** (closed): Dedupe 14 copies of the _load() module-loader helper in flow/
+- **PR #222**: docs(sim): document generated inputs and cold-clone runnability of benches
+- **Issue #221** (closed): Stamped benches cannot run from a cold clone: case lists, streams and generated RTL are not in the stamp
+
 ### 2026-10-17
 
 - **PR #215**: feat: add paired netlist/SDF identifier sanitizer and item 7 retry record
