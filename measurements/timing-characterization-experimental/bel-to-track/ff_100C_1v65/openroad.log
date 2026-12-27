@@ -1,0 +1,19 @@
+OpenROAD 26Q4-1310-g98c6045c72 
+Features included (+) or not (-): -GPU +GUI -Python
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ODB-0227] LEF file: pdk/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef, created 14 layers, 25 vias
+[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.
+The NOWIREEXTENSIONATPIN statement will be ignored. See file pdk/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef at line 2.
+
+[INFO ODB-0227] LEF file: pdk/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef, created 437 library cells
+[INFO ODB-0127] Reading DEF file: logic_tile_routed.sanitized.def
+[INFO ODB-0128] Design: logic_tile_routed
+[INFO ODB-0130]     Created 193 pins.
+[INFO ODB-0131]     Created 667 components and 3289 component-terminals.
+[INFO ODB-0132]     Created 2 special nets and 2534 connections.
+[INFO ODB-0133]     Created 323 nets and 755 connections.
+[INFO ODB-0134] Finished DEF file: logic_tile_routed.sanitized.def
+Selected g_slice_1__u_slice___14_/X -> u_sm___117_/A2 -> s_out[3]; excluded 158 cfg inputs
+BEGIN read_spef
+END read_spef

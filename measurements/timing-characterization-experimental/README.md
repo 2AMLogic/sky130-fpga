@@ -17,6 +17,8 @@ corners/<corner>/spef.sta.json              per-corner, SPEF-annotated
 path-identity/unexcluded.sta.json           18-corner re-run of the envelope with path identity (cfg timed; issue #117)
 path-identity/cfg-excluded.sta.json         the same with all 158 cfg[...] inputs excluded (false_path_from)
 path-identity/summary.json                  per-corner and per-output path identity derived from the two
+bel-to-track/summary.json                   BEL-output-to-track-output segment per corner, native OpenSTA (issue #117)
+bel-to-track/<corner>/                      raw report_checks JSON, annotation, engine log and result from the Spot shard
 records/<YYYYMMDD-HHMMSS>-<sha>.md          append-only records
 ```
 
@@ -26,7 +28,9 @@ diffs against the committed files; exit 0 iff identical and every SPEF run
 annotated completely). `./flow/sta-sweep.sh --routed --update` regenerates.
 The `path-identity/` evidence is made by `flow/sta_path_identity.py` (`stage`
 on a worker, the two `klt sta` requests on the Spot heavy image, then
-`summarize`; see flow/README.md).
+`summarize`; see flow/README.md). The `bel-to-track/` evidence is made the
+same way with `stage --bel-to-track` (the native OpenSTA query per corner,
+pilot first) and `publish`, which gates the collected job before writing it.
 The committed SPEF carries the extractor's `*VERSION` header, so check mode
 is exact only under the `klt` build named in the latest record (the BEL-only
 check behaves the same way under a drifted build; see `flow/README.md`).
@@ -80,9 +84,25 @@ small (0.055 to 0.38 ns) at every corner.
   datapath delays; the datapath figures are the record's. Even those are
   boundary-constrained port-to-port path delays through the composed tile as
   routed, NOT "a BEL-input-to-output path through the matrix": the klt v0.9.0
-  report used here names each path's endpoints, not its instances
-  (`constraints.report_instances`, first in klt v0.10.0, can supply that). No ratified claim changes.
+  report used here names each path's endpoints, not its instances; the
+  BEL-output-to-track-output segment below is the native OpenSTA follow-up.
+  No ratified claim changes.
   (Evidence under `path-identity/`; SPEF hierarchy-name mismatch: #2969.)
+- **BEL-output-to-track-output segment: 0.697 ns at `tt_025C_1v80`**
+  (record `records/20261227-164356-d5071ab.md`, issue #117, experimental).
+  One native OpenSTA query per corner on the Spot heavy image (OpenROAD
+  `26Q4-1310-g98c6045c72`): `report_checks -through g_slice_1__u_slice___14_/X
+  -through u_sm___117_/A2 -to s_out[3]`, the ordered BEL output -> matrix
+  input -> track output route, with the same ideal 20 ns clock, zero I/O
+  delays and 158 `cfg[...]` false paths as the cfg-excluded run; the figure
+  is the difference of the two same-path arrival times OpenSTA reports. The
+  nominal pilot passed first and all 18 corners were measured: 0.399 ns
+  (`ff_100C_1v95`) to 6.535 ns (`ss_n40C_1v28`), 26 to 28 % of the worst
+  `s_out[3]` path at each corner. This is one routed segment through the
+  stand-in matrix, not a characterized BEL pin delay, not a matrix-only
+  delay (the nets' loads are in it), and not a bound on every
+  BEL-to-track route. No ratified claim changes.
+  (Evidence under `bel-to-track/`.)
 - **Single-tile only.** No abutment, no inter-tile wire, no clock
   distribution (ideal clock, `clock_skew_ns` 0), no input slew/drive or
   output load model beyond the LEF pin capacitances.

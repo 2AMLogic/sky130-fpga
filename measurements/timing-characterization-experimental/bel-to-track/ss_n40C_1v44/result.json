@@ -1,0 +1,13 @@
+{
+  "status": "measured",
+  "startpoint": "w_in[0]",
+  "route": [
+    "g_slice_1__u_slice___14_/X",
+    "u_sm___117_/A2",
+    "s_out[3]"
+  ],
+  "slack_s": 8.976865473e-09,
+  "bel_arrival_s": 8.04582978e-09,
+  "track_arrival_s": 1.102313441e-08,
+  "delay_ns": 2.97730463
+}

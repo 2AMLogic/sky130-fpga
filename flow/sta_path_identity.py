@@ -40,6 +40,16 @@ submit command. The shard validates tt_025C_1v80 first and reuses its row.
 Each collected build/sta/<corner>/ contains the raw OpenSTA JSON, annotation
 report, engine log and result.json with the two arrivals in seconds.
 
+  publish       gate a collected BEL-to-track job (the manifest still pins the
+                #458 inputs, all 18 corners present, every annotation complete,
+                every engine log from the recorded OpenROAD, every result.json
+                exactly what the shard's own parser yields from the raw report
+                beside it, the pilot measured) and write the committed evidence
+                under measurements/timing-characterization-experimental/bel-to-track/
+                -- the per-corner raw reports verbatim, the manifest, the
+                environment and log, the Spot run/status records, and a
+                summary.json whose per-corner table the record carries
+
 The SPEF is the committed one, not a re-extraction: the parasitics are then
 pinned by committed bytes and shared with the record this one answers
 (records/20261009-120000-5d440b8.md), so the comparison between the two runs
@@ -54,11 +64,12 @@ which is a boundary-constrained path delay, not a characterized BEL pin delay.
 Usage:
     sta_path_identity.py stage [--out DIR] [--bel-to-track]
     sta_path_identity.py summarize --job-dir DIR [--out-dir DIR]
+    sta_path_identity.py publish --job-dir DIR [--shard-dir DIR] [--out-dir DIR]
     sta_path_identity.py table [--summary FILE]
 
 Exit status: stage 0 iff the tarball was written; summarize 0 iff both
 responses pass the gate and the evidence was written, 1 on a gate failure
-(nothing is written), 2 on usage.
+(nothing is written), 2 on usage; publish likewise for the BEL-to-track job.
 """
 
 import argparse
@@ -82,10 +93,13 @@ CLOCK_PERIOD_NS = 20
 LAYOUT_DIR = "layout/experimental"
 TIMING_DIR = "measurements/timing-characterization-experimental"
 EVIDENCE_DIR = f"{TIMING_DIR}/path-identity"
+SEGMENT_EVIDENCE_DIR = f"{TIMING_DIR}/bel-to-track"
+SEGMENT_SCHEMA = "sky130-fpga.sta-bel-to-track/1"
 COMMITTED_ENVELOPE = f"{TIMING_DIR}/{TOP_MODULE}.sta.json"
 DEF_NAME = f"{TOP_MODULE}.sanitized.def"
 SPEF_NAME = f"{TOP_MODULE}.spef"
 JOB_SCRIPT = "sta_path_identity_job.py"
+QUERY_SCRIPT = "bel_to_track.tcl"
 RUNS = (
     ("unexcluded", "request-unexcluded.json"),
     ("cfg-excluded", "request-cfg-excluded.json"),
@@ -96,6 +110,12 @@ TRACK_OUT_SUFFIX = "_out"
 DEFAULT_STAGE_DIR = SCRIPT_DIR / "build" / "sta_path_identity"
 STAGE_MARKER = ".sta-path-identity-stage"
 STAGE_MARKER_TEXT = "Written by flow/sta_path_identity.py stage.\n"
+# What the shard leaves per corner (flow/sta_path_identity_job.py measure_corner),
+# at the job root, and in the shard directory the submitter collects around it.
+CORNER_FILES = ("bel-to-track.json", "endpoint.json", "annotation.txt", "openroad.log", "result.json")
+JOB_FILES = ("manifest.json", "environment.txt", "sta.log")
+SHARD_FILES = {"run.json": "spot-run.json", "status.json": "spot-status.json"}
+ANNOTATION_COMPLETE = ("Found 0 unannotated drivers.", "Found 0 partially unannotated drivers.")
 
 # The same 18-corner sky130_fd_sc_hd set flow/sta-sweep.sh sweeps (and the
 # test asserts it against the committed envelope's corner list).
@@ -467,30 +487,38 @@ def resolve_pdk() -> dict:
     return pdk
 
 
+def pin_problems(manifest: dict, reference: dict) -> list:
+    """How the staged `manifest` fails to pin the inputs #458 timed -- the
+    PDK revision its LEF came from, the original and the sanitized DEF, the
+    SPEF and all 18 Liberty decks (klt's `deck.content_hash` is the liberty
+    file's sha256); [] when it pins them all."""
+    problems = []
+    if manifest.get("pdk", {}).get("version") != reference["provenance"]["pdk"]["version"]:
+        problems.append("the LEF source PDK revision differs from #458")
+    if (
+        manifest.get("inputs", {}).get(f"{LAYOUT_DIR}/{TOP_MODULE}.def") != reference.get("layout_def_sha256")
+        or manifest.get("shipped", {}).get(DEF_NAME) != reference["provenance"]["input"].get("content_hash")
+        or manifest.get("shipped", {}).get(SPEF_NAME) != reference.get("spef_sha256")
+    ):
+        problems.append("the DEF or SPEF differs from the #458 inputs")
+    liberties = {entry["corner"]: entry["deck"] for entry in reference.get("corners") or []}
+    if set(liberties) != set(CORNERS):
+        problems.append("the #458 Liberty corner set differs from CORNERS")
+        return problems
+    for corner in CORNERS:
+        if manifest.get("liberty", {}).get(f"{STD_CELL_LIBRARY}__{corner}.lib") != liberties[corner]["content_hash"]:
+            problems.append(f"{corner}: Liberty differs from #458")
+    return problems
+
+
 def stage_bel_to_track(src: Path, cell_ref: Path, manifest: dict) -> None:
     """Pin the native query to the actual layout and Liberty bytes timed in #458."""
     reference = load_json(REPO_ROOT / EVIDENCE_DIR / "cfg-excluded.sta.json")
-    if manifest["pdk"]["version"] != reference["provenance"]["pdk"]["version"]:
-        raise ValueError("the LEF source PDK revision differs from #458")
-    if (
-        manifest["inputs"][f"{LAYOUT_DIR}/{TOP_MODULE}.def"]
-        != reference["layout_def_sha256"]
-        or manifest["shipped"][DEF_NAME]
-        != reference["provenance"]["input"]["content_hash"]
-        or manifest["shipped"][SPEF_NAME] != reference["spef_sha256"]
-    ):
-        raise ValueError("the DEF or SPEF differs from the #458 inputs")
-    liberties = {entry["corner"]: entry["deck"] for entry in reference["corners"]}
-    if set(liberties) != set(CORNERS):
-        raise ValueError("the #458 Liberty corner set differs from CORNERS")
-    for corner in CORNERS:
-        if (
-            manifest["liberty"][f"{STD_CELL_LIBRARY}__{corner}.lib"]
-            != liberties[corner]["content_hash"]
-        ):
-            raise ValueError(f"{corner}: Liberty differs from #458")
+    problems = pin_problems(manifest, reference)
+    if problems:
+        raise ValueError("; ".join(problems))
 
-    tcl = Path("scripts/bel_to_track.tcl")
+    tcl = Path("scripts") / QUERY_SCRIPT
     shutil.copy2(SCRIPT_DIR / tcl.name, src / tcl)
     cell_ref = cell_ref.relative_to(src)
     files = {
@@ -679,6 +707,246 @@ def summarize_command(job_dir: Path, out_dir: Path, committed_envelope: Path) ->
     return 0
 
 
+# --- publish (BEL-to-track) ------------------------------------------------
+
+_shard = None
+
+
+def shard():
+    """flow/sta_path_identity_job.py as a module, so publish() re-derives
+    every row with the parser the shard used and never a second copy of it."""
+    global _shard
+    if _shard is None:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        from _modload import load_module
+        _shard = load_module(JOB_SCRIPT[:-3], SCRIPT_DIR / JOB_SCRIPT)
+    return _shard
+
+
+def environment_map(text: str) -> dict:
+    """The shard's environment.txt (one KEY=value per line) as a dict."""
+    out = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key:
+            out[key] = value
+    return out
+
+
+def read_json(path: Path):
+    """json at `path`, or None when it is missing or malformed (a gate
+    reports that; it does not crash on it)."""
+    try:
+        return load_json(path)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def corner_problems(corner: str, dest: Path, job, engine: str, excluded: int) -> list:
+    """How one collected build/sta/<corner>/ fails to be recordable: a file
+    the shard leaves missing, SPEF annotation incomplete, an engine log not
+    from the recorded OpenROAD or not naming the route and the exclusion, a
+    SPEF read that reported a diagnostic, no constrained max path to the
+    track output, or a result.json that is not what the shard's own parser
+    yields from the raw report beside it. [] when the corner is recordable."""
+    problems = [f"{corner}: no {name}" for name in CORNER_FILES if not (dest / name).is_file()]
+    if problems:
+        return problems
+
+    annotation = (dest / "annotation.txt").read_text(encoding="utf-8").splitlines()
+    if not set(ANNOTATION_COMPLETE) <= set(annotation):
+        problems.append(f"{corner}: SPEF annotation is not complete")
+
+    log = (dest / "openroad.log").read_text(encoding="utf-8")
+    lines = log.splitlines()
+    if not lines or engine not in lines[0]:
+        problems.append(f"{corner}: engine log is not from OpenROAD {engine}")
+    route = f"{job.BEL_PIN} -> {job.MATRIX_PIN} -> {job.TRACK_PORT}"
+    selected = [line for line in lines if line.startswith("Selected ")]
+    if not selected or f"Selected {route}; excluded {excluded} cfg inputs" not in selected[0]:
+        problems.append(f"{corner}: engine log does not record {route} with {excluded} cfg inputs excluded")
+    reader = log.partition("BEGIN read_spef\n")[2].partition("END read_spef\n")
+    if not reader[1] or "warning" in reader[0].lower() or "error" in reader[0].lower():
+        problems.append(f"{corner}: SPEF read incomplete or reported a diagnostic")
+
+    result = read_json(dest / "result.json")
+    try:
+        endpoint = job.constrained_checks(read_json(dest / "endpoint.json"))
+        again = job.segment_result(read_json(dest / "bel-to-track.json"))
+    except (TypeError, ValueError) as exc:
+        problems.append(f"{corner}: raw report: {exc}")
+        return problems
+    if not endpoint:
+        problems.append(f"{corner}: no constrained max path to {job.TRACK_PORT}")
+    if "route" in again:
+        again["route"] = list(again["route"])
+    if result != again:
+        problems.append(f"{corner}: result.json is not what the raw report yields")
+    return problems
+
+
+def segment_gate(job_dir: Path, manifest: dict, reference: dict, environment: dict, excluded: int) -> list:
+    """Problems in a collected BEL-to-track job directory; [] when it may be
+    recorded. The manifest must still pin the #458 inputs, an OpenROAD build
+    and the staged tarball must be on record, all 18 corners must be present
+    and each recordable (corner_problems), and the nominal pilot measured."""
+    problems = pin_problems(manifest, reference)
+    if not manifest.get("bel_to_track"):
+        problems.append("the manifest carries no bel_to_track query")
+    for name in JOB_FILES:
+        if not (job_dir / name).is_file():
+            problems.append(f"no {name} in the job directory")
+    engine = environment.get("openroad_version", "").strip()
+    if not engine:
+        problems.append("environment.txt records no openroad_version")
+    if not environment.get("rs_src_sha256", "").strip():
+        problems.append("environment.txt records no rs_src_sha256 (the staged tarball)")
+    found = sorted(p.name for p in job_dir.iterdir() if p.is_dir())
+    if found != sorted(CORNERS):
+        problems.append(f"corners are {found}, expected the 18-corner list")
+    job = shard()
+    for corner in CORNERS:
+        if (job_dir / corner).is_dir():
+            problems.extend(corner_problems(corner, job_dir / corner, job, engine, excluded))
+    pilot = read_json(job_dir / job.PILOT / "result.json")
+    if (job_dir / job.PILOT).is_dir() and (pilot is None or pilot.get("status") != "measured"):
+        problems.append(f"{job.PILOT}: the nominal pilot has no qualifying timed path")
+    return problems
+
+
+def to_port_only(report: dict, job) -> dict:
+    """The `-to <track>` control: the worst max path ending at the track
+    output with no `-through`, which is the path the #458 `klt sta` report
+    names for that port."""
+    check = min(job.constrained_checks(report), key=lambda c: c["slack"])
+    return {
+        "startpoint": check["startpoint"],
+        "slack_s": check["slack"],
+        "delay_ns": round(CLOCK_PERIOD_NS - check["slack"] * 1e9, 5),
+    }
+
+
+def segment_summary(job_dir: Path, manifest: dict, environment: dict, spot: dict, excluded_count: int) -> dict:
+    """The committed summary of a BEL-to-track job that passed segment_gate():
+    one row per corner -- status, the ordered route, the two same-path
+    arrivals in seconds and their difference in ns -- with the deck it
+    timed, the `-to`-only control beside it, and the provenance."""
+    job = shard()
+    corners = []
+    for corner in CORNERS:
+        dest = job_dir / corner
+        row = read_json(dest / "result.json")
+        lib = f"{STD_CELL_LIBRARY}__{corner}.lib"
+        entry = {
+            "corner": corner,
+            "deck": {"name": f"{STD_CELL_LIBRARY}__{corner}", "content_hash": manifest["liberty"][lib]},
+            "status": row["status"],
+            "startpoint": row.get("startpoint"),
+            "route": row.get("route"),
+            "slack_s": row.get("slack_s"),
+            "bel_arrival_s": row.get("bel_arrival_s"),
+            "track_arrival_s": row.get("track_arrival_s"),
+            "delay_ns": row.get("delay_ns"),
+            "to_port_only": to_port_only(read_json(dest / "endpoint.json"), job),
+        }
+        corners.append(entry)
+    return {
+        "schema": SEGMENT_SCHEMA,
+        "issue": 117,
+        "design": TOP_MODULE,
+        "namespace": "experimental (stand-in matrix, ADR-0004 Proposed; observation, not spec)",
+        "harness": "flow/sta_path_identity.py",
+        "job": f"flow/{JOB_SCRIPT}",
+        "query": f"flow/{QUERY_SCRIPT}",
+        "route": {"bel_pin": job.BEL_PIN, "matrix_pin": job.MATRIX_PIN, "track_port": job.TRACK_PORT},
+        "pilot_corner": job.PILOT,
+        "clock_period_ns": CLOCK_PERIOD_NS,
+        "excluded_inputs": {"prefix": CFG_PREFIX, "count": excluded_count, "first": "cfg[0]", "last": f"cfg[{excluded_count - 1}]"},
+        "provenance": {
+            "pdk": manifest["pdk"],
+            "klt_version": environment.get("klt_version"),
+            "openroad_version": environment.get("openroad_version", "").strip(),
+            "source_tarball_sha256": environment.get("rs_src_sha256"),
+            "image_conf": environment.get("image_conf"),
+            "inputs": [
+                {"path": path, "content_hash": digest} for path, digest in manifest["inputs"].items()
+            ],
+            "shipped": dict(manifest["shipped"]),
+            "spot": spot,
+        },
+        "corners": corners,
+    }
+
+
+def segment_table(summary: dict) -> str:
+    def number(value, digits=6):
+        return "n/a" if not isinstance(value, (int, float)) else f"{value:.{digits}f}"
+
+    def seconds(value):
+        return "n/a" if not isinstance(value, (int, float)) else f"{value:.9e}"
+
+    lines = [
+        (
+            "| Corner | Status | Startpoint | BEL arrival (s) | Track arrival (s) | "
+            "BEL -> track (ns) | Slack (ns) | `s_out[3]` worst, `-to` only (ns) |"
+        ),
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for c in summary["corners"]:
+        start = f"`{c['startpoint']}`" if c["startpoint"] else "n/a"
+        lines.append(
+            f"| `{c['corner']}` | {c['status']} | {start} | "
+            f"{seconds(c['bel_arrival_s'])} | {seconds(c['track_arrival_s'])} | {number(c['delay_ns'])} | "
+            f"{number(c['slack_s'] * 1e9 if c['slack_s'] is not None else None)} | "
+            f"{number(c['to_port_only']['delay_ns'], 4)} |"
+        )
+    return "\n".join(lines)
+
+
+def publish_command(job_dir: Path, out_dir: Path, shard_dir, reference_path: Path) -> int:
+    manifest_path = job_dir / "manifest.json"
+    if not manifest_path.is_file():
+        sys.exit(f"error: no collected manifest at {manifest_path}")
+    manifest = load_json(manifest_path)
+    reference = load_json(reference_path)
+    environment_path = job_dir / "environment.txt"
+    environment = environment_map(environment_path.read_text(encoding="utf-8")) if environment_path.is_file() else {}
+    pins = def_pins((REPO_ROOT / LAYOUT_DIR / f"{TOP_MODULE}.def").read_text(encoding="utf-8"))
+    excluded_count = len(exclusion_list(pins))
+
+    problems = segment_gate(job_dir, manifest, reference, environment, excluded_count)
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        print("error: the collected BEL-to-track job fails the gate -- refusing to record it", file=sys.stderr)
+        return 1
+
+    spot = {}
+    if shard_dir is not None:
+        for name in SHARD_FILES:
+            if not (shard_dir / name).is_file():
+                sys.exit(f"error: no {name} in {shard_dir}")
+            spot[name] = load_json(shard_dir / name)
+
+    summary = segment_summary(job_dir, manifest, environment, spot, excluded_count)
+    # Idempotent on purpose: the same collected job publishes the same bytes,
+    # so re-running the documented command over the tree it wrote is a no-op.
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name in JOB_FILES:
+        shutil.copy2(job_dir / name, out_dir / name)
+    for name, dest in SHARD_FILES.items():
+        if name in spot:
+            write_json(out_dir / dest, spot[name])
+    for corner in CORNERS:
+        (out_dir / corner).mkdir(exist_ok=True)
+        for name in CORNER_FILES:
+            shutil.copy2(job_dir / corner / name, out_dir / corner / name)
+    write_json(out_dir / "summary.json", summary)
+    print(f"=== evidence written under {out_dir} ===")
+    print(segment_table(summary))
+    return 0
+
+
 def table(summary_path: Path) -> int:
     print(markdown_table(load_json(summary_path)))
     return 0
@@ -698,6 +966,15 @@ def main(argv=None) -> int:
     p_summarize.add_argument("--committed-envelope", default=str(REPO_ROOT / COMMITTED_ENVELOPE))
     p_table = sub.add_parser("table", help="print the record's per-corner table")
     p_table.add_argument("--summary", default=str(REPO_ROOT / EVIDENCE_DIR / "summary.json"))
+    p_publish = sub.add_parser("publish", help="gate a collected BEL-to-track job and write the evidence")
+    p_publish.add_argument("--job-dir", required=True,
+                           help="the collected build/sta directory (run/s00/files/build/sta)")
+    p_publish.add_argument("--shard-dir", default=None,
+                           help="the shard directory around it (run/s00): its run.json and "
+                                "status.json are recorded as the Spot provenance")
+    p_publish.add_argument("--out-dir", default=str(REPO_ROOT / SEGMENT_EVIDENCE_DIR))
+    p_publish.add_argument("--reference", default=str(REPO_ROOT / EVIDENCE_DIR / "cfg-excluded.sta.json"),
+                           help="the #458 response the manifest must still pin")
     args = parser.parse_args(argv)
 
     if args.command == "stage":
@@ -705,6 +982,10 @@ def main(argv=None) -> int:
     if args.command == "summarize":
         return summarize_command(Path(args.job_dir).resolve(), Path(args.out_dir).resolve(),
                                  Path(args.committed_envelope).resolve())
+    if args.command == "publish":
+        shard_dir = Path(args.shard_dir).resolve() if args.shard_dir else None
+        return publish_command(Path(args.job_dir).resolve(), Path(args.out_dir).resolve(),
+                               shard_dir, Path(args.reference).resolve())
     return table(Path(args.summary).resolve())
 
 

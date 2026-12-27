@@ -11,6 +11,10 @@ __pycache__/
 # FABulous generator log (G1 evidence, reproduced by flow/fabulous.sh)
 !design/fabulous/generator.log
 !design/fabulous/nextpnr.log
+# BEL-to-track STA evidence (issue #117): the per-corner OpenROAD logs and the
+# shard's sta.log under bel-to-track/ are committed evidence (append-only
+# record trail), so they escape the *.log rule.
+!measurements/timing-characterization-experimental/bel-to-track/**/*.log
 sim/build/
 # synthesis / P&R scratch
 flow/build/

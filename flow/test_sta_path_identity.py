@@ -10,10 +10,19 @@ covers all 18 corners, excluded every `cfg` bit, timed liberty decks
 byte-identical to the committed envelope's, and that the record's table is
 the one summary.json regenerates.
 
+The BEL-to-track half (the native OpenSTA segment query, PR #461 and the
+live Spot run): the shard's parser, then publish_command() over a synthetic
+collected job directory (the gate and what it writes, every defect it
+names), and the committed evidence under bel-to-track/: the job passes the
+gate, every row is what the shard's parser yields from the committed raw
+report, the `-to`-only control reproduces the #458 `s_out[3]` path, and the
+record carries the generated table.
+
     python3 -I flow/test_sta_path_identity.py
 """
 import copy
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -29,6 +38,7 @@ S = _load("sta_path_identity", REPO / "flow" / "sta_path_identity.py")
 J = _load("sta_path_identity_job", REPO / "flow" / S.JOB_SCRIPT)
 
 EVIDENCE = REPO / S.EVIDENCE_DIR
+REFERENCE = EVIDENCE / "cfg-excluded.sta.json"
 COMMITTED_DEF = REPO / S.LAYOUT_DIR / f"{S.TOP_MODULE}.def"
 
 MINIMAL_DEF = """VERSION 5.8 ;
@@ -504,6 +514,351 @@ class CommittedEvidence(unittest.TestCase):
         self.assertEqual(self.summary["harness"], "flow/sta_path_identity.py")
         self.assertTrue((REPO / self.summary["harness"]).is_file())
         self.assertTrue((REPO / self.summary["job"]).is_file())
+
+
+def segment_manifest(reference):
+    """A staged manifest in the shape stage_bel_to_track writes, pinned to
+    the #458 response: the PDK revision, DEF, SPEF and all 18 Liberty decks."""
+    return {
+        "issue": 117,
+        "pdk": dict(reference["provenance"]["pdk"]),
+        "inputs": {"layout/experimental/logic_tile_routed.def": reference["layout_def_sha256"]},
+        "shipped": {
+            S.DEF_NAME: reference["provenance"]["input"]["content_hash"],
+            S.SPEF_NAME: reference["spef_sha256"],
+        },
+        "liberty": {f"sky130_fd_sc_hd__{c['corner']}.lib": c["deck"]["content_hash"]
+                    for c in reference["corners"]},
+        "bel_to_track": {"files": {}, "liberty_paths": {}},
+    }
+
+
+def segment_report(start, slack, bel, track):
+    """An OpenSTA report_checks JSON: one constrained max path on the fixed
+    route, with the two same-path arrivals in seconds."""
+    return {"checks": [{
+        "type": "output_delay", "path_group": "clk", "path_type": "max",
+        "startpoint": start, "endpoint": J.TRACK_PORT, "source_clock": "clk",
+        "target_clock": "clk", "slack": slack,
+        "source_path": [
+            {"pin": start, "arrival": 0.0},
+            {"pin": J.BEL_PIN, "arrival": bel},
+            {"pin": J.MATRIX_PIN, "arrival": bel},
+            {"pin": "u_sm___117_/X", "arrival": (bel + track) / 2},
+            {"pin": J.TRACK_PORT, "arrival": track},
+        ],
+    }]}
+
+
+def segment_log(engine, *, excluded=158, diagnostic=False):
+    return (
+        f"OpenROAD {engine} \n[INFO ODB-0134] Finished DEF file: x.def\n"
+        f"Selected {J.BEL_PIN} -> {J.MATRIX_PIN} -> {J.TRACK_PORT}; excluded {excluded} cfg inputs\n"
+        "BEGIN read_spef\n" + ("[WARNING STA-xxxx] a diagnostic\n" if diagnostic else "")
+        + "END read_spef\n"
+    )
+
+
+def synthetic_segment_job_dir(root: Path, *, engine="26Q4-1310-g98c6045c72"):
+    """A collected build/sta in the shape the shard leaves after a
+    BEL-to-track run: the manifest, environment.txt, sta.log and the 18
+    corner directories, each result.json written by the shard's own parser
+    from the raw report beside it. This is the only path through
+    publish_command(), which gates and writes."""
+    reference = json.loads(REFERENCE.read_text(encoding="utf-8"))
+    job_dir = root / "build" / "sta"
+    job_dir.mkdir(parents=True)
+    S.write_json(job_dir / "manifest.json", segment_manifest(reference))
+    (job_dir / "environment.txt").write_text(
+        f"klt_version=klt 0.10.0\nopenroad_version={engine} \nrs_src_sha256=d1dc9596\n",
+        encoding="utf-8")
+    (job_dir / "sta.log").write_text("[sta] measuring\n", encoding="utf-8")
+    for i, corner in enumerate(S.CORNERS):
+        dest = job_dir / corner
+        dest.mkdir()
+        report = segment_report("w_in[0]", 17e-9 + i * 1e-9, 1e-9, 2e-9)
+        S.write_json(dest / "bel-to-track.json", report)
+        control = copy.deepcopy(report)
+        control["checks"][0]["slack"] -= 1e-9
+        S.write_json(dest / "endpoint.json", control)
+        (dest / "annotation.txt").write_text("\n".join(S.ANNOTATION_COMPLETE) + "\n", encoding="utf-8")
+        (dest / "openroad.log").write_text(segment_log(engine), encoding="utf-8")
+        S.write_json(dest / "result.json", J.segment_result(report))
+    return job_dir, reference
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+class PublishCommand(unittest.TestCase):
+    """publish_command() end to end: the phase that reads a collected
+    BEL-to-track job directory, gates it and writes the committed evidence."""
+
+    ENGINE = "26Q4-1310-g98c6045c72"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def gate(self, job_dir, reference):
+        environment = S.environment_map((job_dir / "environment.txt").read_text(encoding="utf-8"))
+        return S.segment_gate(job_dir, read(job_dir / "manifest.json"), reference, environment, 158)
+
+    def test_gates_and_writes_the_evidence(self):
+        job_dir, _ = synthetic_segment_job_dir(self.root)
+        shard_dir = self.root / "s00"
+        shard_dir.mkdir()
+        S.write_json(shard_dir / "run.json", {"exit_code": 0, "shard": "s00", "kind": "repo-script"})
+        S.write_json(shard_dir / "status.json", {"state": "done", "job_id": "rs-test-s00"})
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.publish_command(job_dir, out_dir, shard_dir, REFERENCE), 0)
+
+        summary = read(out_dir / "summary.json")
+        self.assertEqual(summary["schema"], S.SEGMENT_SCHEMA)
+        self.assertEqual(summary["issue"], 117)
+        self.assertEqual(summary["harness"], "flow/sta_path_identity.py")
+        self.assertEqual([c["corner"] for c in summary["corners"]], list(S.CORNERS))
+        self.assertTrue(all(c["status"] == "measured" for c in summary["corners"]))
+        row = summary["corners"][0]
+        self.assertEqual(row["route"], [J.BEL_PIN, J.MATRIX_PIN, J.TRACK_PORT])
+        self.assertEqual((row["bel_arrival_s"], row["track_arrival_s"]), (1e-9, 2e-9))
+        self.assertAlmostEqual(row["delay_ns"], 1.0)
+        self.assertEqual(row["to_port_only"], {"startpoint": "w_in[0]", "slack_s": 16e-9, "delay_ns": 4.0})
+        self.assertEqual(row["deck"]["content_hash"], read(job_dir / "manifest.json")["liberty"]["sky130_fd_sc_hd__ff_100C_1v65.lib"])
+        self.assertEqual(summary["route"], {"bel_pin": J.BEL_PIN, "matrix_pin": J.MATRIX_PIN, "track_port": J.TRACK_PORT})
+        self.assertEqual(summary["pilot_corner"], J.PILOT)
+        self.assertEqual(summary["excluded_inputs"], {"prefix": "cfg", "count": 158, "first": "cfg[0]", "last": "cfg[157]"})
+        provenance = summary["provenance"]
+        self.assertEqual(provenance["openroad_version"], self.ENGINE)
+        self.assertEqual(provenance["source_tarball_sha256"], "d1dc9596")
+        self.assertEqual(provenance["spot"]["status.json"]["job_id"], "rs-test-s00")
+        self.assertEqual(provenance["inputs"][0]["path"], "layout/experimental/logic_tile_routed.def")
+
+        entries = sorted(out_dir.iterdir())
+        self.assertEqual([p.name for p in entries if p.is_file()],
+                         sorted([*S.JOB_FILES, *S.SHARD_FILES.values(), "summary.json"]))
+        self.assertEqual(sorted(p.name for p in entries if p.is_dir()), sorted(S.CORNERS))
+        for corner in S.CORNERS:
+            self.assertEqual(sorted(p.name for p in (out_dir / corner).iterdir()), sorted(S.CORNER_FILES))
+            self.assertEqual((out_dir / corner / "bel-to-track.json").read_bytes(),
+                             (job_dir / corner / "bel-to-track.json").read_bytes())
+        self.assertEqual(S.segment_table(summary).splitlines()[2].split("|")[2].strip(), "measured")
+
+    def test_gate_rejects_each_defect(self):
+        engine = self.ENGINE
+
+        def edit_json(path, **update):
+            doc = read(path)
+            doc.update(update)
+            S.write_json(path, doc)
+
+        def result_tampered(job_dir):
+            path = job_dir / "ss_n40C_1v44" / "result.json"
+            edit_json(path, delay_ns=99.0)
+
+        def raw_swapped(job_dir):
+            S.write_json(job_dir / "ff_n40C_1v56" / "bel-to-track.json",
+                         segment_report("w_in[0]", 17e-9, 1e-9, 3e-9))
+
+        def annotation_incomplete(job_dir):
+            (job_dir / "tt_100C_1v80" / "annotation.txt").write_text(
+                "Found 1 unannotated drivers.\n", encoding="utf-8")
+
+        def other_engine(job_dir):
+            (job_dir / "ff_100C_1v95" / "openroad.log").write_text(
+                segment_log("26Q3-1510-g6cb3f2b704"), encoding="utf-8")
+
+        def reader_diagnostic(job_dir):
+            (job_dir / "ff_n40C_1v76" / "openroad.log").write_text(
+                segment_log(engine, diagnostic=True), encoding="utf-8")
+
+        def fewer_exclusions(job_dir):
+            (job_dir / "ss_100C_1v60" / "openroad.log").write_text(
+                segment_log(engine, excluded=157), encoding="utf-8")
+
+        def missing_file(job_dir):
+            (job_dir / "ff_100C_1v65" / "endpoint.json").unlink()
+
+        def missing_corner(job_dir):
+            shutil.rmtree(job_dir / "ff_n40C_1v65")
+
+        def pilot_not_measured(job_dir):
+            empty = {"status": "no qualifying timed path"}
+            S.write_json(job_dir / J.PILOT / "result.json", empty)
+            S.write_json(job_dir / J.PILOT / "bel-to-track.json", {"checks": []})
+
+        def no_engine_on_record(job_dir):
+            (job_dir / "environment.txt").write_text("klt_version=klt 0.10.0\nrs_src_sha256=x\n", encoding="utf-8")
+
+        def no_tarball_on_record(job_dir):
+            (job_dir / "environment.txt").write_text(f"klt_version=klt\nopenroad_version={engine}\n", encoding="utf-8")
+
+        def liberty_drifted(job_dir):
+            path = job_dir / "manifest.json"
+            doc = read(path)
+            doc["liberty"]["sky130_fd_sc_hd__tt_025C_1v80.lib"] = "sha256:other"
+            S.write_json(path, doc)
+
+        def no_query(job_dir):
+            path = job_dir / "manifest.json"
+            doc = read(path)
+            del doc["bel_to_track"]
+            S.write_json(path, doc)
+
+        for name, mutate, expected in (
+            ("result", result_tampered, "ss_n40C_1v44: result.json is not what the raw report yields"),
+            ("raw", raw_swapped, "ff_n40C_1v56: result.json is not what the raw report yields"),
+            ("annotation", annotation_incomplete, "tt_100C_1v80: SPEF annotation is not complete"),
+            ("engine", other_engine, f"ff_100C_1v95: engine log is not from OpenROAD {engine}"),
+            ("reader", reader_diagnostic, "ff_n40C_1v76: SPEF read incomplete or reported a diagnostic"),
+            ("excluded", fewer_exclusions, "ss_100C_1v60: engine log does not record"),
+            ("file", missing_file, "ff_100C_1v65: no endpoint.json"),
+            ("corner", missing_corner, "corners are ["),
+            ("pilot", pilot_not_measured, f"{J.PILOT}: the nominal pilot has no qualifying timed path"),
+            ("engine-record", no_engine_on_record, "environment.txt records no openroad_version"),
+            ("tarball-record", no_tarball_on_record, "environment.txt records no rs_src_sha256"),
+            ("liberty", liberty_drifted, "tt_025C_1v80: Liberty differs from #458"),
+            ("query", no_query, "the manifest carries no bel_to_track query"),
+        ):
+            with self.subTest(defect=name):
+                job_dir, reference = synthetic_segment_job_dir(self.root / name)
+                mutate(job_dir)
+                problems = self.gate(job_dir, reference)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(expected, problems[0])
+
+    def test_a_non_pilot_corner_without_a_qualifying_path_is_recordable(self):
+        job_dir, reference = synthetic_segment_job_dir(self.root)
+        empty = {"status": "no qualifying timed path"}
+        S.write_json(job_dir / "ss_n40C_1v76" / "result.json", empty)
+        S.write_json(job_dir / "ss_n40C_1v76" / "bel-to-track.json", {"checks": []})
+        self.assertEqual(self.gate(job_dir, reference), [])
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 0)
+        summary = read(out_dir / "summary.json")
+        row = summary["corners"][-1]
+        self.assertEqual(row["status"], "no qualifying timed path")
+        self.assertIsNone(row["delay_ns"])
+        self.assertEqual(row["to_port_only"]["startpoint"], "w_in[0]")
+        self.assertNotIn("spot", [p.name for p in out_dir.iterdir()])
+        self.assertIn("`ss_n40C_1v76` | no qualifying timed path | n/a | n/a | n/a | n/a | n/a |",
+                      S.segment_table(summary))
+
+    def test_publishing_twice_over_the_same_tree_is_a_no_op(self):
+        """The default --out-dir is the committed directory, so the documented
+        command is re-run over the tree it just wrote (judge review, #481)."""
+        job_dir, _ = synthetic_segment_job_dir(self.root)
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 0)
+        before = {p.relative_to(out_dir): p.read_bytes() for p in out_dir.rglob("*") if p.is_file()}
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 0)
+        after = {p.relative_to(out_dir): p.read_bytes() for p in out_dir.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertEqual(len(after), len(S.CORNERS) * len(S.CORNER_FILES) + len(S.JOB_FILES) + 1)
+
+    def test_gate_failure_writes_nothing(self):
+        job_dir, _ = synthetic_segment_job_dir(self.root)
+        (job_dir / "ff_100C_1v95" / "annotation.txt").write_text("", encoding="utf-8")
+        out_dir = self.root / "evidence"
+        self.assertEqual(S.publish_command(job_dir, out_dir, None, REFERENCE), 1)
+        self.assertFalse(out_dir.exists())
+
+    def test_missing_manifest_or_shard_record_is_a_usage_error(self):
+        job_dir, _ = synthetic_segment_job_dir(self.root)
+        (job_dir / "manifest.json").unlink()
+        with self.assertRaises(SystemExit):
+            S.publish_command(job_dir, self.root / "evidence", None, REFERENCE)
+        job_dir, _ = synthetic_segment_job_dir(self.root / "again")
+        shard_dir = self.root / "s00"
+        shard_dir.mkdir()
+        S.write_json(shard_dir / "run.json", {"exit_code": 0})
+        with self.assertRaises(SystemExit):
+            S.publish_command(job_dir, self.root / "evidence", shard_dir, REFERENCE)
+        self.assertFalse((self.root / "evidence").exists())
+
+
+class CommittedSegmentEvidence(unittest.TestCase):
+    """The committed bel-to-track/ evidence (issue #117): the collected Spot
+    job passes the gate, covers all 18 corners on the fixed route with the
+    same-path subtraction, times decks byte-identical to the committed
+    envelope's, carries the engine and Spot provenance, and its `-to`-only
+    control reproduces the #458 `s_out[3]` path at every corner."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = REPO / S.SEGMENT_EVIDENCE_DIR
+        cls.summary = read(cls.dir / "summary.json")
+        cls.reference = read(EVIDENCE / "cfg-excluded.sta.json")
+        cls.environment = S.environment_map((cls.dir / "environment.txt").read_text(encoding="utf-8"))
+        cls.pins = S.def_pins(COMMITTED_DEF.read_text(encoding="utf-8"))
+
+    def test_committed_job_passes_the_gate(self):
+        self.assertEqual(S.pin_problems(read(self.dir / "manifest.json"), self.reference), [])
+        self.assertEqual(S.segment_gate(self.dir, read(self.dir / "manifest.json"), self.reference,
+                                        self.environment, len(S.exclusion_list(self.pins))), [])
+
+    def test_summary_covers_all_18_corners_on_the_fixed_route(self):
+        self.assertEqual(self.summary["schema"], S.SEGMENT_SCHEMA)
+        self.assertEqual(self.summary["issue"], 117)
+        self.assertEqual(self.summary["design"], S.TOP_MODULE)
+        self.assertEqual([c["corner"] for c in self.summary["corners"]], list(S.CORNERS))
+        self.assertEqual(self.summary["route"], {"bel_pin": J.BEL_PIN, "matrix_pin": J.MATRIX_PIN, "track_port": J.TRACK_PORT})
+        self.assertEqual(self.summary["pilot_corner"], J.PILOT)
+        self.assertEqual(self.summary["clock_period_ns"], 20)
+        self.assertEqual(self.summary["excluded_inputs"]["count"], 158)
+        for c in self.summary["corners"]:
+            self.assertEqual(c["status"], "measured", c["corner"])
+            self.assertEqual(c["route"], [J.BEL_PIN, J.MATRIX_PIN, J.TRACK_PORT])
+            self.assertAlmostEqual((c["track_arrival_s"] - c["bel_arrival_s"]) * 1e9, c["delay_ns"])
+            self.assertLess(c["bel_arrival_s"], c["track_arrival_s"])
+
+    def test_every_row_is_what_the_shard_parser_yields_from_the_committed_report(self):
+        for c in self.summary["corners"]:
+            again = J.segment_result(read(self.dir / c["corner"] / "bel-to-track.json"))
+            again["route"] = list(again["route"])
+            self.assertEqual(again, read(self.dir / c["corner"] / "result.json"), c["corner"])
+            for key in ("startpoint", "slack_s", "bel_arrival_s", "track_arrival_s", "delay_ns", "status"):
+                self.assertEqual(c[key], again[key], (c["corner"], key))
+
+    def test_deck_is_byte_identical_to_the_committed_envelope_deck(self):
+        envelope = read(REPO / S.COMMITTED_ENVELOPE)
+        pinned = {c["corner"]: c["deck"]["content_hash"] for c in envelope["corners"]}
+        for c in self.summary["corners"]:
+            self.assertEqual(c["deck"]["content_hash"], pinned[c["corner"]], c["corner"])
+
+    def test_to_port_only_control_reproduces_the_458_track_output_path(self):
+        by_corner = {e["corner"]: e for e in self.reference["corners"]}
+        for c in self.summary["corners"]:
+            setup = by_corner[c["corner"]]["port_paths"][J.TRACK_PORT]["setup"]
+            self.assertEqual(c["to_port_only"]["startpoint"], setup["startpoint"], c["corner"])
+            self.assertAlmostEqual(c["to_port_only"]["delay_ns"], 20 - setup["slack_ns"], places=4)
+
+    def test_engine_and_spot_provenance_are_recorded(self):
+        provenance = self.summary["provenance"]
+        self.assertEqual(provenance["pdk"], self.reference["provenance"]["pdk"])
+        self.assertEqual(provenance["openroad_version"], "26Q4-1310-g98c6045c72")
+        self.assertEqual(provenance["klt_version"], "klt 0.10.0")
+        self.assertEqual(provenance["source_tarball_sha256"], self.environment["rs_src_sha256"])
+        run, status = read(self.dir / "spot-run.json"), read(self.dir / "spot-status.json")
+        self.assertEqual((run["exit_code"], run["retry_count"], run["kind"]), (0, 0, "repo-script"))
+        self.assertEqual(run["input_sha256"]["source_tarball"], provenance["source_tarball_sha256"])
+        self.assertEqual(status["state"], "done")
+        self.assertEqual(status["job_id"], "rs-20261227T163135Z-s00")
+        self.assertEqual((status["lifecycle"], status["instance_type"]), ("spot", "m6i.4xlarge"))
+        for corner in S.CORNERS:
+            self.assertIn(provenance["openroad_version"],
+                          (self.dir / corner / "openroad.log").read_text(encoding="utf-8").splitlines()[0])
+
+    def test_record_table_is_the_generated_one(self):
+        records = sorted((REPO / S.TIMING_DIR / "records").glob("*.md"))
+        rows = S.segment_table(self.summary).splitlines()[2:]
+        self.assertEqual(len(rows), 18)
+        carrying = [r for r in records
+                    if all(row in r.read_text(encoding="utf-8") for row in rows)]
+        self.assertEqual(len(carrying), 1, "exactly one record must carry the per-corner table "
+                                           "summary.json regenerates")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,49 @@
+host_uname=Linux 7.0.0-1021-aws x86_64
+nproc=16
+klt_version=klt 0.10.0
+openroad_path=/usr/local/bin/openroad
+openroad_version=26Q4-1310-g98c6045c72 
+docker_path=ABSENT
+docker_usable=no
+env_PDK_ROOT=/opt/pdk
+env_PDK=<unset>
+env_ORFS_ROOT=<unset>
+rs_src_sha256=d1dc9596d3af7405913293a12b0448ad82f6e579cc4c8934ae0cc8aa9a29c84a
+rs_source_commit=
+image_conf=# Bake-time DEFAULTS as data; runner.conf and job settings take precedence.;IMAGE_PROFILE=heavy;ORFS_ROOT=/opt/eda/orfs;PDK_ROOT=/opt/pdk;PDK_VARIANTS=sky130A gf180mcuD ihp-sg13g2;PIN_DIGEST=47c3d107a417beff27327346a3d85ae7d7d046ddde2a7e4672d0ab9e36259b18;
+[sta 2026-12-27T16:44:29Z] measuring tt_025C_1v80
+[sta 2026-12-27T16:44:32Z] tt_025C_1v80: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.740941435e-08, 'bel_arrival_s': 1.89385041e-09, 'track_arrival_s': 2.590585746e-09, 'delay_ns': 0.6967353359999999}
+[sta 2026-12-27T16:44:32Z] measuring ff_100C_1v65
+[sta 2026-12-27T16:44:32Z] ff_100C_1v65: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.803254612e-08, 'bel_arrival_s': 1.43367429e-09, 'track_arrival_s': 1.967453755e-09, 'delay_ns': 0.5337794650000002}
+[sta 2026-12-27T16:44:32Z] measuring ff_100C_1v95
+[sta 2026-12-27T16:44:33Z] ff_100C_1v95: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.851454989e-08, 'bel_arrival_s': 1.086196466e-09, 'track_arrival_s': 1.485450762e-09, 'delay_ns': 0.399254296}
+[sta 2026-12-27T16:44:33Z] measuring ff_n40C_1v56
+[sta 2026-12-27T16:44:33Z] ff_n40C_1v56: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.742333566e-08, 'bel_arrival_s': 1.854666865e-09, 'track_arrival_s': 2.576664881e-09, 'delay_ns': 0.7219980160000001}
+[sta 2026-12-27T16:44:33Z] measuring ff_n40C_1v65
+[sta 2026-12-27T16:44:33Z] ff_n40C_1v65: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.780377623e-08, 'bel_arrival_s': 1.583251419e-09, 'track_arrival_s': 2.196224314e-09, 'delay_ns': 0.6129728949999997}
+[sta 2026-12-27T16:44:33Z] measuring ff_n40C_1v76
+[sta 2026-12-27T16:44:34Z] ff_n40C_1v76: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.814295381e-08, 'bel_arrival_s': 1.341218692e-09, 'track_arrival_s': 1.857045517e-09, 'delay_ns': 0.5158268249999999}
+[sta 2026-12-27T16:44:34Z] measuring ff_n40C_1v95
+[sta 2026-12-27T16:44:34Z] ff_n40C_1v95: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.852290232e-08, 'bel_arrival_s': 1.070592948e-09, 'track_arrival_s': 1.477097555e-09, 'delay_ns': 0.406504607}
+[sta 2026-12-27T16:44:34Z] measuring ff_n40C_1v95_ccsnoise
+[sta 2026-12-27T16:44:35Z] ff_n40C_1v95_ccsnoise: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.852290232e-08, 'bel_arrival_s': 1.070592948e-09, 'track_arrival_s': 1.477097555e-09, 'delay_ns': 0.406504607}
+[sta 2026-12-27T16:44:35Z] measuring ss_100C_1v40
+[sta 2026-12-27T16:44:35Z] ss_100C_1v40: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.138567107e-08, 'bel_arrival_s': 6.329798463e-09, 'track_arrival_s': 8.614328806e-09, 'delay_ns': 2.284530343}
+[sta 2026-12-27T16:44:35Z] measuring ss_100C_1v60
+[sta 2026-12-27T16:44:36Z] ss_100C_1v60: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.437203512e-08, 'bel_arrival_s': 4.133331011e-09, 'track_arrival_s': 5.627964761e-09, 'delay_ns': 1.4946337500000002}
+[sta 2026-12-27T16:44:36Z] measuring ss_n40C_1v28
+[sta 2026-12-27T16:44:36Z] ss_n40C_1v28: {'status': 'measured', 'startpoint': 'n_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': -4.497366035e-09, 'bel_arrival_s': 1.796217752e-08, 'track_arrival_s': 2.449736591e-08, 'delay_ns': 6.535188390000001}
+[sta 2026-12-27T16:44:36Z] measuring ss_n40C_1v35
+[sta 2026-12-27T16:44:37Z] ss_n40C_1v35: {'status': 'measured', 'startpoint': 'n_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 3.570450602e-09, 'bel_arrival_s': 1.200565336e-08, 'track_arrival_s': 1.642954928e-08, 'delay_ns': 4.42389592}
+[sta 2026-12-27T16:44:37Z] measuring ss_n40C_1v40
+[sta 2026-12-27T16:44:37Z] ss_n40C_1v40: {'status': 'measured', 'startpoint': 'n_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 7.002690872e-09, 'bel_arrival_s': 9.485266794e-09, 'track_arrival_s': 1.299730901e-08, 'delay_ns': 3.5120422159999998}
+[sta 2026-12-27T16:44:37Z] measuring ss_n40C_1v44
+[sta 2026-12-27T16:44:38Z] ss_n40C_1v44: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 8.976865473e-09, 'bel_arrival_s': 8.04582978e-09, 'track_arrival_s': 1.102313441e-08, 'delay_ns': 2.97730463}
+[sta 2026-12-27T16:44:38Z] measuring ss_n40C_1v60
+[sta 2026-12-27T16:44:38Z] ss_n40C_1v60: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.33964484e-08, 'bel_arrival_s': 4.809161069e-09, 'track_arrival_s': 6.603551483e-09, 'delay_ns': 1.7943904140000002}
+[sta 2026-12-27T16:44:38Z] measuring ss_n40C_1v60_ccsnoise
+[sta 2026-12-27T16:44:39Z] ss_n40C_1v60_ccsnoise: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.33964484e-08, 'bel_arrival_s': 4.809161069e-09, 'track_arrival_s': 6.603551483e-09, 'delay_ns': 1.7943904140000002}
+[sta 2026-12-27T16:44:39Z] measuring ss_n40C_1v76
+[sta 2026-12-27T16:44:39Z] ss_n40C_1v76: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.541921435e-08, 'bel_arrival_s': 3.339639454e-09, 'track_arrival_s': 4.580786417e-09, 'delay_ns': 1.2411469629999998}
+[sta 2026-12-27T16:44:39Z] measuring tt_100C_1v80
+[sta 2026-12-27T16:44:40Z] tt_100C_1v80: {'status': 'measured', 'startpoint': 'w_in[0]', 'route': ('g_slice_1__u_slice___14_/X', 'u_sm___117_/A2', 's_out[3]'), 'slack_s': 1.74677961e-08, 'bel_arrival_s': 1.857916931e-09, 'track_arrival_s': 2.532204446e-09, 'delay_ns': 0.674287515}

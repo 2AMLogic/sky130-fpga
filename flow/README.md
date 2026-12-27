@@ -54,7 +54,7 @@ The `sim/` ledgers are append-only (`flow/audit_sim_ledgers.py`).
 | `lvs.sh`, `lvs_report_trim.py`, `lvs_declared_pins.py` | `layout/logic_tile.lvs.json` | - |
 | `erc.sh`, `erc_report_trim.py`, `erc_supply_spec.json` | `layout/logic_tile.erc.json` | - |
 | `sta-sweep.sh`, `sta_report_trim.py`, `sta_sanitize_names.py`, `sta_envelope_check.py` | `measurements/timing-characterization/logic_tile.sta.json` | - |
-| `sta_path_identity.py`, `sta_path_identity_job.py` | `measurements/timing-characterization-experimental/path-identity/` (EXPERIMENTAL, issue #117): the composed tile's binding-path identity -- two 18-corner `klt sta` requests over the committed DEF and SPEF, one with every `cfg[...]` input excluded. The `klt sta` runs are made on the Spot heavy image (`repo-script`, 2am#6548); `stage` / `summarize` / `table` are the worker-side phases | `flow-evidence.yml` (unit test only; the fleet run is not run in CI) |
+| `sta_path_identity.py`, `sta_path_identity_job.py`, `bel_to_track.tcl` | `measurements/timing-characterization-experimental/path-identity/` and `bel-to-track/` (EXPERIMENTAL, issue #117): the composed tile's binding-path identity -- two 18-corner `klt sta` requests over the committed DEF and SPEF, one with every `cfg[...]` input excluded -- and the BEL-output-to-track-output segment, one native OpenSTA `report_checks -through` query per corner (`bel_to_track.tcl`) on a fixed route. Both run on the Spot heavy image (`repo-script`, 2am#6548); `stage` / `summarize` / `publish` / `table` are the worker-side phases | `flow-evidence.yml` (unit test only; the fleet run is not run in CI) |
 | `test_signoff_target.sh` | the read-only `--target <dir>` flag on `drc.sh`/`erc.sh`/`lvs.sh`/`sta-sweep.sh` (issue #259): default-path `klt` argv+cwd fixture, target argv, write-mode refusals, `--routed` alias, and the explicit empty-operand refusal on every driver incl. write modes (issue #370). Stubs `klt`/`openroad`/`yosys` on `PATH` — needs no klt, PDK or network (run manually: `./flow/test_signoff_target.sh`) | `signoff.yml` |
 | `layout_routed.sh`, `layout_routed_record.py`, `routed_checks.sh`, `routed_pitch.py` | `layout/experimental/` composed-tile canary (EXPERIMENTAL) | - |
 | `_report_trim.py` | shared driver of the `*_report_trim.py` scripts | - |
@@ -1384,6 +1384,33 @@ envelope and writes
 `measurements/timing-characterization-experimental/path-identity/`; `table`
 reprints the record's per-corner table from `summary.json`. `sta-sweep.sh`
 itself is unchanged. Regression: `test_sta_path_identity.py`.
+
+The BEL-output-to-track-output segment the record above leaves open (the klt
+report names endpoints, not instances) is measured by the same harness on the
+same Spot route, with native OpenSTA instead of `klt sta`: `stage
+--bel-to-track` ships the sanitized DEF, the committed SPEF, the pruned deck,
+`flow/bel_to_track.tcl` and the job script, after pinning every input and all
+18 Liberty decks against the #458 `path-identity/cfg-excluded.sta.json`
+(`pin_problems`). The Tcl loads the LEF, DEF and one Liberty file per corner,
+mirrors the #458 constraints (ideal 20 ns `clk`, zero I/O delays, 158
+individual `cfg[...]` false paths), resolves the three selectors to exactly
+one object each and runs `report_checks -through g_slice_1__u_slice___14_/X
+-through u_sm___117_/A2 -to s_out[3]` (plus a `-to`-only control); the shard
+times the nominal `tt_025C_1v80` pilot first and proceeds only if it is
+measured, taking the segment as `(track arrival - BEL arrival)` of the
+lowest-slack qualifying check (`segment_result`). `publish` gates the
+collected `build/sta` -- the manifest still pinned to #458, an engine build
+and tarball on record, all 18 corners present with complete annotation, a
+clean SPEF read, the recorded engine and route in every log, every
+`result.json` exactly what the shard's own parser yields from the raw report
+beside it, the pilot measured -- and writes
+`measurements/timing-characterization-experimental/bel-to-track/` (the raw
+reports, annotation, engine logs and results verbatim, the manifest,
+environment, log, the Spot `run.json`/`status.json`, and `summary.json`).
+Submit with `--wait-for-capacity 600` from a host session carrying the
+`cloud-profile:batch-runner-submit` profile; the local `openroad` wrapper
+cannot take the job's environment, so no local run substitutes for the Spot
+one. Regression: `test_sta_path_identity.py`.
 
 ### `flow/check_status_claims.py` — README/framework-gaps status drift check (issue #125)
 
