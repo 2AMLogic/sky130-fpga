@@ -113,8 +113,12 @@ jobs:
       # scan, the two klt sta requests, the response gate and the summary
       # are pure Python, and the test also pins the committed path-identity
       # evidence (18 corners, every cfg bit excluded, decks byte-identical
-      # to the committed envelope's). The klt sta runs themselves are made on
-      # the Spot heavy image and are not repeated in CI.
+      # to the committed envelope's) and the committed bel-to-track evidence
+      # (the BEL-output-to-track-output segment: 18 corners on the fixed
+      # route, every row re-derived from the committed raw report with the
+      # shard's parser, the `-to`-only control reproducing the #458 path).
+      # The klt sta and OpenSTA runs themselves are made on the Spot heavy
+      # image and are not repeated in CI.
       - name: 'Composed-tile STA path-identity harness regression (hermetic, issue #117)'
         run: python3 -I flow/test_sta_path_identity.py
 

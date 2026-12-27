@@ -472,6 +472,26 @@ ALLOWED_PDK_DRIFT = {
             "beside it, which carry the deck check"
         ),
     },
+    "measurements/timing-characterization-experimental/bel-to-track/summary.json": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "deck_hashes_from": "measurements/timing-characterization-experimental/logic_tile_routed.sta.json",
+        "reason": (
+            "issue #117: the composed-tile BEL-to-track segment query, made on the "
+            "Spot heavy image (2am#6548) with the ciel f6eeac7d deck the tarball "
+            "shipped; all 18 sky130_fd_sc_hd liberty decks are byte-identical to "
+            "the pinned c6d73a35 build's (the per-corner deck.content_hash is the "
+            "staged manifest's liberty hash, equal to the committed envelope's, "
+            "asserted here and by flow/test_sta_path_identity.py)"
+        ),
+    },
+    "measurements/timing-characterization-experimental/records/20261227-164356-d5071ab.md": {
+        "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "reason": (
+            "issue #117: the record of the BEL-to-track segment query; its inputs are "
+            "the committed geometry and SPEF and its evidence the bel-to-track/ "
+            "reports beside it, which carry the deck check"
+        ),
+    },
 }
 
 _RECORD_META_RE = re.compile(r"<!--\s*record-meta\s*(\{.*?\})\s*-->", re.DOTALL)

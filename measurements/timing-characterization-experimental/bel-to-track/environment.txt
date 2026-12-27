@@ -1,0 +1,13 @@
+host_uname=Linux 7.0.0-1021-aws x86_64
+nproc=16
+klt_version=klt 0.10.0
+openroad_path=/usr/local/bin/openroad
+openroad_version=26Q4-1310-g98c6045c72 
+docker_path=ABSENT
+docker_usable=no
+env_PDK_ROOT=/opt/pdk
+env_PDK=<unset>
+env_ORFS_ROOT=<unset>
+rs_src_sha256=d1dc9596d3af7405913293a12b0448ad82f6e579cc4c8934ae0cc8aa9a29c84a
+rs_source_commit=
+image_conf=# Bake-time DEFAULTS as data; runner.conf and job settings take precedence.;IMAGE_PROFILE=heavy;ORFS_ROOT=/opt/eda/orfs;PDK_ROOT=/opt/pdk;PDK_VARIANTS=sky130A gf180mcuD ihp-sg13g2;PIN_DIGEST=47c3d107a417beff27327346a3d85ae7d7d046ddde2a7e4672d0ab9e36259b18;

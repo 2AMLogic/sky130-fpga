@@ -1,0 +1,526 @@
+{
+  "clock_period_ns": 20,
+  "corners": [
+    {
+      "bel_arrival_s": 1.43367429e-09,
+      "corner": "ff_100C_1v65",
+      "deck": {
+        "content_hash": "sha256:913e67fc551be7e4e97fc031f3e72e5ef3251438ceeb44753f73b68df58f5650",
+        "name": "sky130_fd_sc_hd__ff_100C_1v65"
+      },
+      "delay_ns": 0.5337794650000002,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.803254612e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 1.99429,
+        "slack_s": 1.800571425e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.967453755e-09
+    },
+    {
+      "bel_arrival_s": 1.086196466e-09,
+      "corner": "ff_100C_1v95",
+      "deck": {
+        "content_hash": "sha256:15c9ccefec536ff35d694314af5812e7c03b4e5a356ec8ea28f2e40bbeec04e7",
+        "name": "sky130_fd_sc_hd__ff_100C_1v95"
+      },
+      "delay_ns": 0.399254296,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.851454989e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 1.50666,
+        "slack_s": 1.849333842e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.485450762e-09
+    },
+    {
+      "bel_arrival_s": 1.854666865e-09,
+      "corner": "ff_n40C_1v56",
+      "deck": {
+        "content_hash": "sha256:d64f38f3e67f8adab818531901385dbd29c6a4805e6166f7166bcc3e9370ef88",
+        "name": "sky130_fd_sc_hd__ff_n40C_1v56"
+      },
+      "delay_ns": 0.7219980160000001,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.742333566e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 2.60365,
+        "slack_s": 1.739635458e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 2.576664881e-09
+    },
+    {
+      "bel_arrival_s": 1.583251419e-09,
+      "corner": "ff_n40C_1v65",
+      "deck": {
+        "content_hash": "sha256:dd777cb159bf2fc853773d74a3c3e8269b73869d25aae49d0f80f117df9631ee",
+        "name": "sky130_fd_sc_hd__ff_n40C_1v65"
+      },
+      "delay_ns": 0.6129728949999997,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.780377623e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 2.22256,
+        "slack_s": 1.777743641e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 2.196224314e-09
+    },
+    {
+      "bel_arrival_s": 1.341218692e-09,
+      "corner": "ff_n40C_1v76",
+      "deck": {
+        "content_hash": "sha256:0f5b7ceef23114c3834870f86c2f90ea24d597622fcd5abd2916b1fb604e8a26",
+        "name": "sky130_fd_sc_hd__ff_n40C_1v76"
+      },
+      "delay_ns": 0.5158268249999999,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.814295381e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 1.8805,
+        "slack_s": 1.811950234e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.857045517e-09
+    },
+    {
+      "bel_arrival_s": 1.070592948e-09,
+      "corner": "ff_n40C_1v95",
+      "deck": {
+        "content_hash": "sha256:fb61d91c55a7f85b1989e8149d040b13ba5e7f5478f5bf0c3c16c5da30720139",
+        "name": "sky130_fd_sc_hd__ff_n40C_1v95"
+      },
+      "delay_ns": 0.406504607,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.852290232e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 1.4972,
+        "slack_s": 1.850280107e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.477097555e-09
+    },
+    {
+      "bel_arrival_s": 1.070592948e-09,
+      "corner": "ff_n40C_1v95_ccsnoise",
+      "deck": {
+        "content_hash": "sha256:425315ca7a49debcb1c715daf6e5e5a27bb78587cac6f3b358b1fe114c787132",
+        "name": "sky130_fd_sc_hd__ff_n40C_1v95_ccsnoise"
+      },
+      "delay_ns": 0.406504607,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.852290232e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 1.4972,
+        "slack_s": 1.850280107e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.477097555e-09
+    },
+    {
+      "bel_arrival_s": 1.89385041e-09,
+      "corner": "tt_025C_1v80",
+      "deck": {
+        "content_hash": "sha256:8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+        "name": "sky130_fd_sc_hd__tt_025C_1v80"
+      },
+      "delay_ns": 0.6967353359999999,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.740941435e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 2.62203,
+        "slack_s": 1.737797461e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 2.590585746e-09
+    },
+    {
+      "bel_arrival_s": 1.857916931e-09,
+      "corner": "tt_100C_1v80",
+      "deck": {
+        "content_hash": "sha256:7c6b9fc62d7e83b8317cdca883d79107d8f2ff1061b04519fda7d3088560015b",
+        "name": "sky130_fd_sc_hd__tt_100C_1v80"
+      },
+      "delay_ns": 0.674287515,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.74677961e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 2.56546,
+        "slack_s": 1.743454447e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 2.532204446e-09
+    },
+    {
+      "bel_arrival_s": 6.329798463e-09,
+      "corner": "ss_100C_1v40",
+      "deck": {
+        "content_hash": "sha256:88c8ce95b6a7f333bd9e618fc765c3005fbeccfca2727226bd821c0d16fcaac8",
+        "name": "sky130_fd_sc_hd__ss_100C_1v40"
+      },
+      "delay_ns": 2.284530343,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.138567107e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 8.69012,
+        "slack_s": 1.13098837e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 8.614328806e-09
+    },
+    {
+      "bel_arrival_s": 4.133331011e-09,
+      "corner": "ss_100C_1v60",
+      "deck": {
+        "content_hash": "sha256:9b24f0db3967ac67b4cae1f74bb480fd47922d18d0ed577e3c121739b412c361",
+        "name": "sky130_fd_sc_hd__ss_100C_1v60"
+      },
+      "delay_ns": 1.4946337500000002,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.437203512e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 5.68605,
+        "slack_s": 1.431395269e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 5.627964761e-09
+    },
+    {
+      "bel_arrival_s": 1.796217752e-08,
+      "corner": "ss_n40C_1v28",
+      "deck": {
+        "content_hash": "sha256:afd8201328f73996b7c80bf13909674ba7b483ec413dea3fca74831cec712578",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v28"
+      },
+      "delay_ns": 6.535188390000001,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": -4.497366035e-09,
+      "startpoint": "n_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 24.57038,
+        "slack_s": -4.570384959e-09,
+        "startpoint": "n_in[0]"
+      },
+      "track_arrival_s": 2.449736591e-08
+    },
+    {
+      "bel_arrival_s": 1.200565336e-08,
+      "corner": "ss_n40C_1v35",
+      "deck": {
+        "content_hash": "sha256:8fd5aefd2053feef0a9bd3a5a972680dd77ddb8dda744836611656f37f969855",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v35"
+      },
+      "delay_ns": 4.42389592,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 3.570450602e-09,
+      "startpoint": "n_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 16.50185,
+        "slack_s": 3.498152878e-09,
+        "startpoint": "n_in[0]"
+      },
+      "track_arrival_s": 1.642954928e-08
+    },
+    {
+      "bel_arrival_s": 9.485266794e-09,
+      "corner": "ss_n40C_1v40",
+      "deck": {
+        "content_hash": "sha256:2c6c61b165c313a6eb18d805431f981cebf9cf138cec39a67d01ea99f63a4717",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v40"
+      },
+      "delay_ns": 3.5120422159999998,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 7.002690872e-09,
+      "startpoint": "n_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 13.06451,
+        "slack_s": 6.935485963e-09,
+        "startpoint": "n_in[0]"
+      },
+      "track_arrival_s": 1.299730901e-08
+    },
+    {
+      "bel_arrival_s": 8.04582978e-09,
+      "corner": "ss_n40C_1v44",
+      "deck": {
+        "content_hash": "sha256:88814187f8226bb6e7ad394a1afef161eb1c4006ed1f095cc31ab0da7dae1f0f",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v44"
+      },
+      "delay_ns": 2.97730463,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 8.976865473e-09,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 11.08654,
+        "slack_s": 8.913458416e-09,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 1.102313441e-08
+    },
+    {
+      "bel_arrival_s": 4.809161069e-09,
+      "corner": "ss_n40C_1v60",
+      "deck": {
+        "content_hash": "sha256:23cba893b985a950a7951e3f29ae66ae6a639aaef75c1478e2306fb68d4a7ee5",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v60"
+      },
+      "delay_ns": 1.7943904140000002,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.33964484e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 6.65648,
+        "slack_s": 1.334351918e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 6.603551483e-09
+    },
+    {
+      "bel_arrival_s": 4.809161069e-09,
+      "corner": "ss_n40C_1v60_ccsnoise",
+      "deck": {
+        "content_hash": "sha256:699555a07af7b05393dd7cc2b3f5cfdbe4ddebc4efbf2b1a06ac68950c78c90f",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v60_ccsnoise"
+      },
+      "delay_ns": 1.7943904140000002,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.33964484e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 6.65648,
+        "slack_s": 1.334351918e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 6.603551483e-09
+    },
+    {
+      "bel_arrival_s": 3.339639454e-09,
+      "corner": "ss_n40C_1v76",
+      "deck": {
+        "content_hash": "sha256:f4f16d4f7040623afb60d0480a035e4128c5c1212361ae3bd13c3a52d9692a84",
+        "name": "sky130_fd_sc_hd__ss_n40C_1v76"
+      },
+      "delay_ns": 1.2411469629999998,
+      "route": [
+        "g_slice_1__u_slice___14_/X",
+        "u_sm___117_/A2",
+        "s_out[3]"
+      ],
+      "slack_s": 1.541921435e-08,
+      "startpoint": "w_in[0]",
+      "status": "measured",
+      "to_port_only": {
+        "delay_ns": 4.62017,
+        "slack_s": 1.537983074e-08,
+        "startpoint": "w_in[0]"
+      },
+      "track_arrival_s": 4.580786417e-09
+    }
+  ],
+  "design": "logic_tile_routed",
+  "excluded_inputs": {
+    "count": 158,
+    "first": "cfg[0]",
+    "last": "cfg[157]",
+    "prefix": "cfg"
+  },
+  "harness": "flow/sta_path_identity.py",
+  "issue": 117,
+  "job": "flow/sta_path_identity_job.py",
+  "namespace": "experimental (stand-in matrix, ADR-0004 Proposed; observation, not spec)",
+  "pilot_corner": "tt_025C_1v80",
+  "provenance": {
+    "image_conf": "# Bake-time DEFAULTS as data; runner.conf and job settings take precedence.;IMAGE_PROFILE=heavy;ORFS_ROOT=/opt/eda/orfs;PDK_ROOT=/opt/pdk;PDK_VARIANTS=sky130A gf180mcuD ihp-sg13g2;PIN_DIGEST=47c3d107a417beff27327346a3d85ae7d7d046ddde2a7e4672d0ab9e36259b18;",
+    "inputs": [
+      {
+        "content_hash": "sha256:9747b1b37b7375435d4fe3ed19b8633d5033da8ccf4a7d1c9a5be7064518a8cd",
+        "path": "layout/experimental/logic_tile_routed.def"
+      },
+      {
+        "content_hash": "sha256:58613737e379e7a4e93d25fa0bed41f74febfbce76abe6f9cc26eef82fed7e60",
+        "path": "layout/experimental/logic_tile_routed.gds"
+      },
+      {
+        "content_hash": "sha256:c58b2204ad22068484bee2ca10dad2dc3b534064610e13375356cf34199d400c",
+        "path": "measurements/timing-characterization-experimental/logic_tile_routed.spef"
+      }
+    ],
+    "klt_version": "klt 0.10.0",
+    "openroad_version": "26Q4-1310-g98c6045c72",
+    "pdk": {
+      "name": "sky130A",
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+    },
+    "shipped": {
+      "logic_tile_routed.sanitized.def": "sha256:8b5af696d0a7831b703e47138d65fa1c7d5e168cc50bc798e24ffd799a59734c",
+      "logic_tile_routed.spef": "sha256:c58b2204ad22068484bee2ca10dad2dc3b534064610e13375356cf34199d400c",
+      "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef": "sha256:3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+      "pdk/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef": "sha256:5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+      "scripts/bel_to_track.tcl": "sha256:3a40ffbe8b9440575f3b82424829c15972e0ca28763ba120edf98b1fbec3b697",
+      "scripts/sta_path_identity_job.py": "sha256:6ffae172fef3175ce9a60ea2b8c03d240ecc189977623f4e6853f909b068d3fd"
+    },
+    "source_tarball_sha256": "d1dc9596d3af7405913293a12b0448ad82f6e579cc4c8934ae0cc8aa9a29c84a",
+    "spot": {
+      "run.json": {
+        "commit": "",
+        "exit_code": 0,
+        "expected_pin_digest": "fa32589ec0d4c3cf8dfec61b0756309c19e3c9658f9806e479443abc1dba06dd",
+        "image_id": "ami-0acb2e711dd62cf72",
+        "image_pin_digest": "47c3d107a417beff27327346a3d85ae7d7d046ddde2a7e4672d0ab9e36259b18",
+        "input_sha256": {
+          "runner": "5ee4780af7ce886b1faf87b5e15d9bb95a073d186185d0f80f633e6ca84bd356",
+          "source_tarball": "d1dc9596d3af7405913293a12b0448ad82f6e579cc4c8934ae0cc8aa9a29c84a"
+        },
+        "instance_type": "m6i.4xlarge",
+        "kind": "repo-script",
+        "outputs": {
+          "found": [
+            "build/sta"
+          ],
+          "missing": []
+        },
+        "repo": "2AMLogic/sky130-fpga",
+        "requirements_exit_code": 0,
+        "retry_count": 0,
+        "script": "scripts/sta_path_identity_job.py",
+        "shard": "s00",
+        "started_at": "2026-12-27T16:43:56Z",
+        "wall_seconds": 44,
+        "yosys": {
+          "abc_path": "/usr/local/bin/yosys-abc",
+          "match": null,
+          "path": "/usr/local/bin/yosys",
+          "requested": null,
+          "version": "Yosys 0.68+ (git sha1 a5af9d690, Release, GNU /usr/bin/c++ 13.3.0) [github.com/The-OpenROAD-Project/yosys at HEAD]"
+        }
+      },
+      "status.json": {
+        "ami_id": "ami-0acb2e711dd62cf72",
+        "availability_zone": "us-east-1b",
+        "concurrency": "8",
+        "cpu_busy_fraction": "0.0188",
+        "detail": "",
+        "elapsed_seconds": 69,
+        "exit_code": "0",
+        "instance_id": "i-05b29e95d3ab10a1c",
+        "instance_type": "m6i.4xlarge",
+        "job_id": "rs-20261227T163135Z-s00",
+        "lifecycle": "spot",
+        "physical_cores": "8",
+        "region": "us-east-1",
+        "spot": true,
+        "started_at": "2026-12-27T16:43:33Z",
+        "state": "done",
+        "tool": "repo-script",
+        "updated_at": "2026-12-27T16:44:42Z",
+        "vcpus": "16"
+      }
+    }
+  },
+  "query": "flow/bel_to_track.tcl",
+  "route": {
+    "bel_pin": "g_slice_1__u_slice___14_/X",
+    "matrix_pin": "u_sm___117_/A2",
+    "track_port": "s_out[3]"
+  },
+  "schema": "sky130-fpga.sta-bel-to-track/1"
+}

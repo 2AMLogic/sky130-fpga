@@ -1,0 +1,68 @@
+{
+  "bel_to_track": {
+    "files": {
+      "STA_CELL_LEF": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef",
+      "STA_DEF": "logic_tile_routed.sanitized.def",
+      "STA_SPEF": "logic_tile_routed.spef",
+      "STA_TECH_LEF": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef"
+    },
+    "liberty_paths": {
+      "ff_100C_1v65": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_100C_1v65.lib",
+      "ff_100C_1v95": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_100C_1v95.lib",
+      "ff_n40C_1v56": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v56.lib",
+      "ff_n40C_1v65": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v65.lib",
+      "ff_n40C_1v76": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v76.lib",
+      "ff_n40C_1v95": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v95.lib",
+      "ff_n40C_1v95_ccsnoise": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v95_ccsnoise.lib",
+      "ss_100C_1v40": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_100C_1v40.lib",
+      "ss_100C_1v60": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_100C_1v60.lib",
+      "ss_n40C_1v28": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v28.lib",
+      "ss_n40C_1v35": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v35.lib",
+      "ss_n40C_1v40": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v40.lib",
+      "ss_n40C_1v44": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v44.lib",
+      "ss_n40C_1v60": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v60.lib",
+      "ss_n40C_1v60_ccsnoise": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v60_ccsnoise.lib",
+      "ss_n40C_1v76": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_n40C_1v76.lib",
+      "tt_025C_1v80": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+      "tt_100C_1v80": "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_100C_1v80.lib"
+    }
+  },
+  "inputs": {
+    "layout/experimental/logic_tile_routed.def": "sha256:9747b1b37b7375435d4fe3ed19b8633d5033da8ccf4a7d1c9a5be7064518a8cd",
+    "layout/experimental/logic_tile_routed.gds": "sha256:58613737e379e7a4e93d25fa0bed41f74febfbce76abe6f9cc26eef82fed7e60",
+    "measurements/timing-characterization-experimental/logic_tile_routed.spef": "sha256:c58b2204ad22068484bee2ca10dad2dc3b534064610e13375356cf34199d400c"
+  },
+  "issue": 117,
+  "liberty": {
+    "sky130_fd_sc_hd__ff_100C_1v65.lib": "sha256:913e67fc551be7e4e97fc031f3e72e5ef3251438ceeb44753f73b68df58f5650",
+    "sky130_fd_sc_hd__ff_100C_1v95.lib": "sha256:15c9ccefec536ff35d694314af5812e7c03b4e5a356ec8ea28f2e40bbeec04e7",
+    "sky130_fd_sc_hd__ff_n40C_1v56.lib": "sha256:d64f38f3e67f8adab818531901385dbd29c6a4805e6166f7166bcc3e9370ef88",
+    "sky130_fd_sc_hd__ff_n40C_1v65.lib": "sha256:dd777cb159bf2fc853773d74a3c3e8269b73869d25aae49d0f80f117df9631ee",
+    "sky130_fd_sc_hd__ff_n40C_1v76.lib": "sha256:0f5b7ceef23114c3834870f86c2f90ea24d597622fcd5abd2916b1fb604e8a26",
+    "sky130_fd_sc_hd__ff_n40C_1v95.lib": "sha256:fb61d91c55a7f85b1989e8149d040b13ba5e7f5478f5bf0c3c16c5da30720139",
+    "sky130_fd_sc_hd__ff_n40C_1v95_ccsnoise.lib": "sha256:425315ca7a49debcb1c715daf6e5e5a27bb78587cac6f3b358b1fe114c787132",
+    "sky130_fd_sc_hd__ss_100C_1v40.lib": "sha256:88c8ce95b6a7f333bd9e618fc765c3005fbeccfca2727226bd821c0d16fcaac8",
+    "sky130_fd_sc_hd__ss_100C_1v60.lib": "sha256:9b24f0db3967ac67b4cae1f74bb480fd47922d18d0ed577e3c121739b412c361",
+    "sky130_fd_sc_hd__ss_n40C_1v28.lib": "sha256:afd8201328f73996b7c80bf13909674ba7b483ec413dea3fca74831cec712578",
+    "sky130_fd_sc_hd__ss_n40C_1v35.lib": "sha256:8fd5aefd2053feef0a9bd3a5a972680dd77ddb8dda744836611656f37f969855",
+    "sky130_fd_sc_hd__ss_n40C_1v40.lib": "sha256:2c6c61b165c313a6eb18d805431f981cebf9cf138cec39a67d01ea99f63a4717",
+    "sky130_fd_sc_hd__ss_n40C_1v44.lib": "sha256:88814187f8226bb6e7ad394a1afef161eb1c4006ed1f095cc31ab0da7dae1f0f",
+    "sky130_fd_sc_hd__ss_n40C_1v60.lib": "sha256:23cba893b985a950a7951e3f29ae66ae6a639aaef75c1478e2306fb68d4a7ee5",
+    "sky130_fd_sc_hd__ss_n40C_1v60_ccsnoise.lib": "sha256:699555a07af7b05393dd7cc2b3f5cfdbe4ddebc4efbf2b1a06ac68950c78c90f",
+    "sky130_fd_sc_hd__ss_n40C_1v76.lib": "sha256:f4f16d4f7040623afb60d0480a035e4128c5c1212361ae3bd13c3a52d9692a84",
+    "sky130_fd_sc_hd__tt_025C_1v80.lib": "sha256:8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+    "sky130_fd_sc_hd__tt_100C_1v80.lib": "sha256:7c6b9fc62d7e83b8317cdca883d79107d8f2ff1061b04519fda7d3088560015b"
+  },
+  "pdk": {
+    "name": "sky130A",
+    "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "shipped": {
+    "logic_tile_routed.sanitized.def": "sha256:8b5af696d0a7831b703e47138d65fa1c7d5e168cc50bc798e24ffd799a59734c",
+    "logic_tile_routed.spef": "sha256:c58b2204ad22068484bee2ca10dad2dc3b534064610e13375356cf34199d400c",
+    "pdk/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef": "sha256:3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+    "pdk/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef": "sha256:5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+    "scripts/bel_to_track.tcl": "sha256:3a40ffbe8b9440575f3b82424829c15972e0ca28763ba120edf98b1fbec3b697",
+    "scripts/sta_path_identity_job.py": "sha256:6ffae172fef3175ce9a60ea2b8c03d240ecc189977623f4e6853f909b068d3fd"
+  }
+}
