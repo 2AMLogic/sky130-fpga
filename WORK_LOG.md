@@ -9,6 +9,11 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-29
+
+- **Issue #213** (closed): T1 item 7: SDF-annotated post-route functional run, via name sanitization or klayout-tools#2897
+- **Issue #117** (closed): G4: identify the binding path of the composed-tile STA (cfg-input vs datapath) once klt exposes path reports
+
 ### 2026-12-27
 
 - **PR #481**: measure(timing-exp): record the BEL-output-to-track-output segment at 18 corners (#117)
