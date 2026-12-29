@@ -30,9 +30,17 @@ are listed, counted and cross-checked against nextpnr's routed netlist.
 Unknown features, out-of-range selections, conflicting bit assignments,
 duplicates, malformed lines and an explicit `= 0` on a zero-bit (pad, wire or
 CAP) pip are errors (AsmError / BitstreamError).
+
+Multi-tile fabrics (issue #484): every LOGIC4 mux the FASM leaves unrouted
+gets a source chosen so that the fully configured array has no combinational
+cycle (code 0 is a real source, so zero-filling can close one). Routed
+selections and BEL bits are never changed. If the routed design itself closes
+a cycle, or no cycle-free choice exists, assembly fails. Single-tile harness
+streams are unchanged (unrouted muxes stay at code 0).
 """
 import argparse
 import hashlib
+import heapq
 import json
 import re
 import sys
@@ -164,6 +172,190 @@ def pad_pip_rows(snap):
 
 
 # ----------------------------------------------------------------------------
+# combinational cycles of the configured array (issue #484)
+# ----------------------------------------------------------------------------
+_BEL_FEATURE = re.compile(r"^[A-D]\.(?:INIT(?:\[\d+\])?|FF)$")
+
+
+def fabric_graph(snap):
+    """-> (fixed edges, muxes) of the generated connectivity.
+
+    Nodes are (tile, wire). Fixed edges are the zero-bit connections: inter-tile
+    wires, jump wires, BEL control taps and CAP returns. `muxes` maps each
+    LOGIC4 mux output node to its legal inputs [(code, source wire, bits)].
+    """
+    ext = {(st, sw): (dt, dw) for st, sw, dt, dw in snap["pips"] if st != dt}
+    fixed = {(src, dst) for src, dst in ext.items()}
+    cb_of_pos = {p: cb for cb, p in enumerate(snap["cb_pos"])}
+    logic = set(logic_tiles(snap))
+    inputs = {}
+    for tile, spec in snap["tile_specs"].items():
+        for key, bits in spec.items():
+            if _BEL_FEATURE.match(key):
+                continue
+            src, dst = key.split(".")
+            if not bits:
+                hop = ext.get((tile, src))
+                fixed.add(((tile, src), hop if hop and hop[1] == dst else (tile, dst)))
+            elif tile in logic:
+                inputs.setdefault((tile, dst), []).append((src, bits))
+            else:
+                raise AsmError(f"unexpected config bits on {tile}.{key}")
+    muxes = {}
+    for node, rows in inputs.items():
+        order = sorted(rows[0][1], key=cb_of_pos.__getitem__)
+        muxes[node] = sorted((sum(int(bits[p]) << r for r, p in enumerate(order)), src, bits)
+                             for src, bits in rows)
+    return fixed, muxes
+
+
+def bel_edges(cfg, snap):
+    """Pin -> output edges of the unregistered LUTs whose INIT depends on the pin."""
+    edges = set()
+    cb_of_pos = {p: cb for cb, p in enumerate(snap["cb_pos"])}
+    for i, tile in enumerate(logic_tiles(snap)):
+        spec = snap["tile_specs"][tile]
+
+        def bit(key):
+            (pos, _), = spec[key].items()
+            return cfg >> (i * CFG_BITS + cb_of_pos[pos]) & 1
+
+        for bel in "ABCD":
+            if bit(f"{bel}.FF"):
+                continue
+            init = [bit(f"{bel}.INIT[{n}]" if n else f"{bel}.INIT") for n in range(16)]
+            for pin in range(4):
+                if any(init[n] != init[n ^ (1 << pin)] for n in range(16)):
+                    edges.add(((tile, f"L{bel}_I{pin}"), (tile, f"L{bel}_O")))
+    return edges
+
+
+def find_cycles(edges):
+    """One directed cycle (node list) per cyclic strongly connected component."""
+    succ, pred = {}, {}
+    for a, b in sorted(edges):
+        succ.setdefault(a, []).append(b)
+        succ.setdefault(b, [])
+        pred.setdefault(b, []).append(a)
+        pred.setdefault(a, [])
+    order, seen = [], set()
+    for root in sorted(succ):                  # Kosaraju, iterative
+        stack = [(root, False)]
+        while stack:
+            node, done = stack.pop()
+            if done:
+                order.append(node)
+            elif node not in seen:
+                seen.add(node)
+                stack.append((node, True))
+                stack.extend((n, False) for n in succ[node])
+    cycles, assigned = [], set()
+    for root in reversed(order):
+        if root in assigned:
+            continue
+        comp, stack = set(), [root]
+        while stack:
+            node = stack.pop()
+            if node not in assigned:
+                assigned.add(node)
+                comp.add(node)
+                stack.extend(pred[node])
+        if len(comp) == 1 and root not in succ[root]:
+            continue
+        path, node = [], root                  # walk inside the component until a repeat
+        while node not in path:
+            path.append(node)
+            node = next(n for n in succ[node] if n in comp)
+        cycles.append(path[path.index(node):])
+    return cycles
+
+
+def cycle_text(cycle):
+    return " -> ".join(f"{t}.{w}" for t, w in cycle + cycle[:1])
+
+
+def config_cycles(cfg, snap):
+    """Combinational cycles of a fully configured array; [] when there are none.
+
+    Decodes every LOGIC4 mux from `cfg` against the generated connectivity; a
+    select code with no source is an error.
+    """
+    fixed, muxes = fabric_graph(snap)
+    cb_of_pos = {p: cb for cb, p in enumerate(snap["cb_pos"])}
+    index = {tile: i for i, tile in enumerate(logic_tiles(snap))}
+    edges = fixed | bel_edges(cfg, snap)
+    for (tile, dst), rows in muxes.items():
+        hits = [src for _, src, bits in rows
+                if all(cfg >> (index[tile] * CFG_BITS + cb_of_pos[p]) & 1 == int(v)
+                       for p, v in bits.items())]
+        if len(hits) != 1:
+            raise AsmError(f"mux {tile}.{dst}: select code has no legal source")
+        edges.add(((tile, hits[0]), (tile, dst)))
+    return find_cycles(edges)
+
+
+def complete_acyclic(edges, free):
+    """Choose one source for every free node so that the graph stays acyclic.
+
+    `edges` are the (source, sink) pairs already decided; `free` maps each
+    undriven mux output to its candidate source nodes in preference order.
+    Nodes are placed in topological order: a decided node once all its sources
+    are placed, a free one as soon as any candidate is. Placing never disables
+    another node, so getting stuck proves that no acyclic choice exists.
+    -> {free node: chosen source}
+    """
+    cycles = find_cycles(edges)
+    if cycles:
+        raise AsmError("combinational cycle closed by the routed design and fixed "
+                       f"connections: {cycle_text(cycles[0])}")
+    succ, waiting, listeners = {}, {}, {}
+    for a, b in edges:
+        succ.setdefault(a, []).append(b)
+        waiting[b] = waiting.get(b, 0) + 1
+    nodes = {n for e in edges for n in e}
+    for node, sources in free.items():
+        nodes.update(sources)
+        for src in sources:
+            listeners.setdefault(src, []).append(node)
+    ready = sorted(n for n in nodes if n not in waiting and n not in free)
+    chosen, placed = {}, set()
+    while ready:
+        node = heapq.heappop(ready)
+        placed.add(node)
+        for n in succ.get(node, ()):
+            waiting[n] -= 1
+            if not waiting[n]:
+                heapq.heappush(ready, n)
+        for n in sorted(listeners.get(node, ())):
+            if n not in chosen:
+                chosen[n] = next(s for s in free[n] if s in placed)
+                heapq.heappush(ready, n)
+    stuck = sorted(set(free) - set(chosen))
+    if stuck:
+        raise AsmError("no cycle-free completion: every source of these unrouted muxes "
+                       f"depends on the mux itself: {', '.join(f'{t}.{w}' for t, w in stuck)}")
+    return chosen
+
+
+def fill_unused_muxes(cfg, pips, snap):
+    """-> [(tile, source wire, mux wire, bits)] for every mux without a FASM pip."""
+    fixed, muxes = fabric_graph(snap)
+    edges = fixed | bel_edges(cfg, snap)
+    routed = set()
+    for tile, src, dst in pips:
+        if (tile, dst) in muxes:
+            routed.add((tile, dst))
+            edges.add(((tile, src), (tile, dst)))
+    free = {node: [(node[0], src) for _, src, _ in rows]
+            for node, rows in muxes.items() if node not in routed}
+    out = []
+    for node, (_, src) in sorted(complete_acyclic(edges, free).items()):
+        bits = next(bits for _, s, bits in muxes[node] if s == src)
+        out.append((node[0], src, node[1], bits))
+    return out
+
+
+# ----------------------------------------------------------------------------
 # assembly
 # ----------------------------------------------------------------------------
 def assemble(fasm_text, snap, mapped):
@@ -236,6 +428,17 @@ def assemble(fasm_text, snap, mapped):
                                    f"by {key} and {prev[1]}")
                 owner[(tile, pos)] = (int(bv), key)
 
+    filled = []
+    if len(tiles) > 1:
+        partial = 0
+        for (tile, pos), (v, _) in owner.items():
+            if v and pos in cb_of_pos:
+                partial |= 1 << (index[tile] * CFG_BITS + cb_of_pos[pos])
+        for tile, src, dst, bits in fill_unused_muxes(partial, pips, snap):
+            filled.append((tile, src, dst))
+            for pos, bv in bits.items():
+                owner[(tile, pos)] = (int(bv), f"{src}.{dst}")
+
     positions = {}
     cfg = 0
     for (tile, pos), (v, _) in owner.items():
@@ -245,6 +448,8 @@ def assemble(fasm_text, snap, mapped):
         positions[i * stride + pos] = v
         if v:
             cfg |= 1 << (i * CFG_BITS + cb_of_pos[pos])
+    if len(tiles) > 1 and config_cycles(cfg, snap):
+        raise AsmError("internal: completed configuration still has a combinational cycle")
     wiring, links = None, []
     if mapped is not None:      # mapped=None: bit assembly only (unit tests)
         wiring, links = fabric_wiring(pips, snap, tiles)
@@ -253,7 +458,7 @@ def assemble(fasm_text, snap, mapped):
     result = dict(positions=positions, cfg=cfg, bel_used=sorted(bel_used),
                   sel_bits=sorted(sel_bits), tile_wiring=wiring, red=red, pad_lines=pad_lines,
                   pad_line_nos=pad_line_nos, n_logic=n_logic, n_cap=n_cap, n_lines=len(items),
-                  links=links)
+                  links=links, filled=filled)
     if len(tiles) == 1:  # retain the single-tile diagnostic API
         result["ltile"] = logic_tile(snap)
         result["wiring"] = wiring[tiles[0]] if wiring is not None else None
@@ -709,9 +914,16 @@ def cmd_assemble(a):
         drop = set(asm["pad_line_nos"])
         keep = [l for n, l in enumerate(Path(a.fasm).read_text().splitlines(), 1) if n not in drop]
         Path(a.filtered_fasm).write_text("\n".join(keep) + "\n")
+    if a.completed_fasm:
+        # routed FASM plus the chosen unused-mux sources: the feature set of
+        # the emitted stream, for the bit_gen cross-check (flow/fabric_bitstream.sh).
+        text = Path(a.fasm).read_text().rstrip("\n") + "\n"
+        Path(a.completed_fasm).write_text(
+            text + "".join(f"{t}.{s}.{d}\n" for t, s, d in asm["filled"]))
     print(f"assembled {Path(a.fasm).name}: {asm['n_lines']} FASM lines = {len(asm['pad_lines'])} zero-bit "
           f"pad pips (cross-checked against the routed netlist) + lines expanding to "
           f"{asm['n_logic']} logic-tile and {asm['n_cap']} cap/wire spec features; "
+          f"{len(asm['filled'])} unrouted muxes completed; "
           f"{bin(asm['cfg']).count('1')} cfg bits set; {len(data)} bytes")
 
 
@@ -765,6 +977,7 @@ def main(argv=None):
     p.add_argument("--mapped", required=True); p.add_argument("--out", required=True,
                                                              help="output stem")
     p.add_argument("--filtered-fasm", help="also write the FASM without pad pips")
+    p.add_argument("--completed-fasm", help="also write the FASM plus the unused-mux selections")
     p.set_defaults(fn=cmd_assemble)
     p = sp.add_parser("decode")
     p.add_argument("bin"); p.add_argument("--snapshot", required=True)

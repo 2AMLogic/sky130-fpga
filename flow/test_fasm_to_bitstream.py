@@ -99,8 +99,13 @@ class FabricTests(unittest.TestCase):
         text = "X1Y1.A.INIT[0]\nX2Y1.A.INIT[1]\nX3Y1.A.INIT[2]\n"
         asm = F.assemble(text, snap, None)
         expected = sum(1 << (i * F.CFG_BITS + i) for i in range(3))
-        self.assertEqual(asm["cfg"], expected)
-        self.assertEqual(F.decode(F.pack(asm["positions"], snap), snap)[0], expected)
+        # Nothing is routed, so every mux is completed (issue #484); the BEL
+        # fields (cfg[67:0] of each tile) must hold exactly the three bits.
+        bel = sum(((1 << 68) - 1) << (i * F.CFG_BITS) for i in range(3))
+        self.assertEqual(asm["cfg"] & bel, expected)
+        self.assertEqual(len(asm["filled"]), 3 * 37)
+        self.assertEqual(F.config_cycles(asm["cfg"], snap), [])
+        self.assertEqual(F.decode(F.pack(asm["positions"], snap), snap)[0], asm["cfg"])
 
     def test_reference_2x2_decode_and_loader_map(self):
         # The generated ConfigMem is shared by all instances of LOGIC4.

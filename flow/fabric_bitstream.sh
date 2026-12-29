@@ -34,7 +34,8 @@ SRC="$REPO/design/fabulous/nextpnr"
     --pips .FABulous/pips.txt --out . --fabulous-version "$RECORDED_FABULOUS_VERSION" --source flow/fabric_bitstream.sh
 
 # map_and_assemble <design>: route, assemble, require equality with FABulous's
-# own genBitstream on the unfiltered FASM.
+# own genBitstream on the same feature set: nextpnr's FASM plus the unused-mux
+# selections the assembler added to keep the array loop-free (issue #484).
 map_and_assemble() {
     local d="$1"
     yosys -Q -q -p "synth_fabulous -top top -noiopad -extra-plib \"$SRC/prims.v\" -json $d.json" "$SRC/$d.v"
@@ -42,8 +43,9 @@ map_and_assemble() {
         --write "$d.post.json" -o "fasm=$d.fasm" > "$d.nextpnr.log" 2>&1 ||
         { tail -30 "$d.nextpnr.log" >&2; exit 1; }
     python3 "$TOOL" summary "$d.post.json" --out "$d.mapped.json"
-    python3 "$TOOL" assemble --snapshot fabric_spec.json --mapped "$d.mapped.json" --fasm "$d.fasm" --out "$d"
-    "$VENV/bin/bit_gen" genBitstream "$d.fasm" .FABulous/bitStreamSpec.bin "$d.reference.bin"
+    python3 "$TOOL" assemble --snapshot fabric_spec.json --mapped "$d.mapped.json" --fasm "$d.fasm" --out "$d" \
+        --completed-fasm "$d.completed.fasm"
+    "$VENV/bin/bit_gen" genBitstream "$d.completed.fasm" .FABulous/bitStreamSpec.bin "$d.reference.bin"
     cmp "$d.bin" "$d.reference.bin"
 }
 
@@ -52,7 +54,7 @@ compare_fixtures() {
     local d="$1" ext
     shift
     for ext in "$@"; do cmp "$d.$ext" "$FIX/$d.$ext"; done
-    echo "PASS: $d pinned route reproduced, assembler equals bit_gen on unfiltered FASM ($(wc -c < "$d.bin") bytes)"
+    echo "PASS: $d pinned route reproduced, assembler equals bit_gen on completed FASM ($(wc -c < "$d.bin") bytes)"
 }
 
 map_and_assemble cross_tile
@@ -62,6 +64,10 @@ compare_fixtures cross_tile fasm mapped.json cfg wiring bin
 map_and_assemble tile_ring
 python3 "$REPO/flow/tile_hops.py" --snapshot fabric_spec.json --mapped tile_ring.mapped.json --out tile_ring.hops
 compare_fixtures tile_ring fasm mapped.json cfg wiring bin hops
+
+# Issue #484: no combinational cycle in either configured array, checked against
+# this run's generated connectivity, plus the focused loop fixtures.
+python3 "$REPO/flow/fabric_loop_checks.py" "$RUN"
 
 # flip_bit <in.bin> <out.bin> <global cfg bit>: edit one payload bit of a stream,
 # using its frame position in the generated loader map.
