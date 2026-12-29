@@ -67,6 +67,7 @@ on:
       - 'flow/bitstream.sh'
       - 'flow/fabric_bitstream.sh'
       - 'flow/tile_hops.py'
+      - 'flow/fabric_loop_checks.py'
       - 'flow/fasm_to_bitstream.py'
       - 'flow/corpus.sh'
       - 'flow/corpus_run.py'

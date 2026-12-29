@@ -89,3 +89,28 @@
         14900c59dbb33db1e62fcf1da5c0e9a483fd726c59904706e628b8029f4c51d5
   PASS: the six-LUT record above reproduces unchanged (96/0, perturbed 96/32),
         as do all committed fixtures (./flow/bitstream.sh exit 0).
+
+2026-12-29  loop-free unused muxes  (issue #484, EXPERIMENTAL)
+  Same stand-in matrix and tool pins as the records above. RTL simulation; no
+  timing, loading-transient, layout, DRC or LVS claim.
+  Reproduce with ./flow/fabric_bitstream.sh.
+
+  Before: unrouted muxes stayed at select code 0, a real source. The previous
+  cross_tile and tile_ring streams had combinational cycles in the configured
+  array (for example S1BEG lanes 0/3 and 1/2 of X1Y2 and X2Y2 through CAP_S).
+  Both replays passed regardless. The assembler now completes those muxes so
+  the array is acyclic: 137 muxes for cross_tile, 140 for tile_ring. Routed
+  selections, BEL INIT/FF bits and the frame format are unchanged. These
+  streams supersede the SHA-256 values above for the pinned designs.
+
+  PASS: cross_tile.bin equals bit_gen on the FASM plus the added selections,
+        984 bytes. SHA-256
+        1d918ef806c20680018145e962e462d5720aef5bb7b5f572c55335e12c4bbb05
+  PASS: tile_ring.bin, same comparison, 984 bytes. SHA-256
+        3db3a4bb097297c67737412ac8e1e3c56a69c0d8318877b9f11b1119bb2afe89
+  PASS: flow/fabric_loop_checks.py (8 tests) on the generated connectivity.
+  PASS: tb_fabric_bitstream (96 checks, 0 failures)
+  FAIL (expected): perturbed.bin, 96 checks, 32 failures.
+  PASS: tb_fabric_ring (316 checks, 0 failures, 0 off-edge changes)
+  FAIL (expected): ring_ff.bin 316 checks, 147 failures, 14 off-edge changes;
+        ring_route.bin 316 checks, 272 failures, 0 off-edge changes.

@@ -355,6 +355,19 @@ FABulous's `bit_gen genBitstream`, and replays it through
 switch matrix only: no timing claim and no ADR-0004/0005 conformance claim.
 Evidence: `sim/fabric_bitstream_results.txt` (append-only).
 
+Unused muxes (issue #484): select code 0 is a real source, so zero-filling an
+unrouted mux can close a combinational loop through fixed wires and CAP
+returns. On multi-tile fabrics the assembler therefore picks a source for every
+LOGIC4 mux the FASM leaves unrouted so that the configured array is acyclic,
+counting a LUT pin-to-output path only when the output is unregistered and INIT
+depends on that pin. Routed selections and BEL bits are unchanged. Assembly
+fails, writing nothing, if the routed design closes a cycle or no acyclic choice
+exists. `bit_gen` is compared on the FASM plus the added selections
+(`<design>.completed.fasm` in the build directory), and
+`flow/fabric_loop_checks.py` checks the emitted streams. This covers the final
+loaded configuration only, not loading transients. Single-tile streams are
+still zero-filled.
+
 The same script then replays a second design (issue #477, same experimental
 label and stand-in matrix), `design/fabulous/nextpnr/tile_ring.v`: a registered
 ring with one flip-flop in each of the four LOGIC4 tiles. `flow/tile_hops.py`
