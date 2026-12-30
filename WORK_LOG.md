@@ -11,6 +11,8 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ### 2026-12-29
 
+- **PR #485**: Choose loop-free sources for unused muxes in the 2x2 fabric bitstream
+- **Issue #484** (closed): Bitstream assembler leaves unused multiplexers at code 0, which can close combinational loops in the 2x2 fabric
 - **Issue #213** (closed): T1 item 7: SDF-annotated post-route functional run, via name sanitization or klayout-tools#2897
 - **Issue #117** (closed): G4: identify the binding path of the composed-tile STA (cfg-input vs datapath) once klt exposes path reports
 
