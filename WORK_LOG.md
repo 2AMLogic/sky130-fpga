@@ -9,6 +9,11 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #488**: Include area and per-corner power and Fmax in BEL tile characterization
+- **Issue #487** (closed): Include area and corner power in the signed BEL tile characterization
+
 ### 2026-12-29
 
 - **PR #485**: Choose loop-free sources for unused muxes in the 2x2 fabric bitstream
@@ -283,9 +288,4 @@ Chronological record of merged pull requests and closed issues, maintained by th
 
 - **PR #243**: refactor(flow): use shared load_module for remaining module loaders
 - **Issue #230** (closed): Finish #225: route the 8 remaining hand-rolled spec_from_file_location loaders through flow/_modload.py
-
-### 2026-10-28
-
-- **PR #237**: build: attest T1 items 1, 9 and 10 with klt --attest inventories and CI drift checks
-- **Issue #236** (closed): T1 grading: attest items 1, 9 and 10 with klt signoff --attest inventories (each binding covers one file today)
 
