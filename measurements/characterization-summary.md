@@ -12,6 +12,7 @@ One aggregated, current snapshot of the tile's design-evidence artifacts -- klay
 
 | Evidence | Status | Source | Derived from |
 | --- | --- | --- | --- |
+| BEL-only `logic_tile` area (excludes the composed tile and its switch matrix) | Die **1965.15 µm²**, core **1523.96 µm²** | [`layout/logic_tile.par.json`](../layout/logic_tile.par.json) | Checked against the die outline and placement rows in [`layout/logic_tile.def`](../layout/logic_tile.def) |
 | DRC | **clean** (0 violations) | [`layout/logic_tile.drc.json`](../layout/logic_tile.drc.json) | content hash `sha256:38498092805e` |
 | LVS | **match** (2 mismatches, engine `klayout`) | [`layout/logic_tile.lvs.json`](../layout/logic_tile.lvs.json) | layout GDS hash `sha256:38498092805e` |
 | ERC (supply connectivity + antenna) | **0 findings**, 0 antenna `violate` across 232 gates | [`layout/logic_tile.erc.json`](../layout/logic_tile.erc.json) | layout GDS hash `sha256:38498092805e` |
@@ -47,9 +48,35 @@ One aggregated, current snapshot of the tile's design-evidence artifacts -- klay
 - **Binding setup corner** (minimum SPEF-annotated `worst_slack_ns` across all 18 corners): **`ss_n40C_1v28`** -- WNS 15.465 ns (LEF-only) / 15.2145 ns (SPEF-annotated), extrapolated `fmax_mhz` 208.966 (SPEF-annotated).
 - **Against the ratified figure of record**: the spec row's binding-corner SPEF WNS is 15.2146 ns (ADR-0003); this sweep, under klt `0.8.0`, measures 15.2145 ns (-0.1 ps). The ratified criteria (setup/hold-clean at all corners, same binding corner) hold; the row itself is unchanged (a figure-of-record move is an ADR decision).
 - **Fastest corner**: `ff_n40C_1v95` -- WNS 19.5926 ns (SPEF-annotated), `fmax_mhz` 2454.84.
-- **Fmax caveat carried forward** (per the source record and ADR-0002): `fmax_mhz` is a single-period `1/(T-WNS)` extrapolation, not a bisected measurement -- the slacks above are the trustworthy numbers; no Fmax/MHz figure is ratified anywhere in this repo.
 - **Source**: [`measurements/timing-characterization/records/20261027-201500-9111a08.md`](timing-characterization/records/20261027-201500-9111a08.md), harness `flow/sta-sweep.sh`.
 - **Record / git revision**: `20261027-201500-9111a08`, produced at git revision `9111a0849b7ab340c923cb2ebefe503005a835be`.
+
+### BEL-only power and Fmax by corner
+
+The STA envelope estimates power with SPEF-annotated parasitics and a 20 ns ideal clock. It uses engine-default switching activity with no workload or simulation activity input and no specified duty cycle. [`measurements/timing-characterization/logic_tile.sta.json`](timing-characterization/logic_tile.sta.json)
+
+Fmax is an unratified, single-period `1/(T-WNS)` extrapolation from constrained paths. Every corner reports incomplete constraints with 4 unconstrained output endpoints (`out[0]`, `out[1]`, `out[2]`, `out[3]`).
+
+| Corner | Estimated power (mW) | Extrapolated Fmax (MHz) |
+| --- | ---: | ---: |
+| `ff_100C_1v65` | 0.0276 | 1922.25 |
+| `ff_100C_1v95` | 0.0409 | 2443.48 |
+| `ff_n40C_1v56` | 0.0222 | 1546.35 |
+| `ff_n40C_1v65` | 0.025 | 1774.14 |
+| `ff_n40C_1v76` | 0.0287 | 2039.35 |
+| `ff_n40C_1v95` | 0.036 | 2454.84 |
+| `ff_n40C_1v95_ccsnoise` | 0.036 | 2454.84 |
+| `ss_100C_1v40` | 0.0188 | 515.139 |
+| `ss_100C_1v60` | 0.0253 | 762.361 |
+| `ss_n40C_1v28` | 0.0128 | 208.966 |
+| `ss_n40C_1v35` | 0.015 | 298.856 |
+| `ss_n40C_1v40` | 0.017 | 367.71 |
+| `ss_n40C_1v44` | 0.0184 | 427.3 |
+| `ss_n40C_1v60` | 0.0238 | 677.301 |
+| `ss_n40C_1v60_ccsnoise` | 0.0238 | 677.301 |
+| `ss_n40C_1v76` | 0.029 | 938.259 |
+| `tt_025C_1v80` | 0.031 | 1548.86 |
+| `tt_100C_1v80` | 0.0324 | 1561.77 |
 
 ## Ratified timing spec row
 

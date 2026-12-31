@@ -375,7 +375,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:7e0145e9a773d74851a70a49f0d413ad8824ec0b153d69650053ad87a3671784",
+        "content_hash": "sha256:b959740de0cf3777988720c144c6a62f0b16295a10e6b70c99d774575f84e941",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {

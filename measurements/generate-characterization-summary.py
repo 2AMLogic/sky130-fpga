@@ -15,6 +15,8 @@ Sources aggregated (see each `assert` below for exactly what is
 cross-checked against each one):
 
 - layout/logic_tile.drc.json           (DRC)
+- layout/logic_tile.par.json           (BEL-only die and core area, checked
+  against the die outline and placement rows in layout/logic_tile.def)
 - layout/logic_tile.lvs.json           (LVS -- signal connectivity, plus the
   layout-side power-pin consistency check re-enabled by issue #69)
 - layout/logic_tile.erc.json           (ERC -- supply connectivity + antenna
@@ -75,12 +77,16 @@ which would be misleading provenance in exactly the place this repo's
 traceability discipline lives.
 """
 import json
+import math
 import os
 import re
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "flow"))
+import sta_envelope_check
+
 OUTPUT_PATH = REPO_ROOT / "measurements" / "characterization-summary.md"
 
 STA_RECORD_ID = "20261027-201500-9111a08"
@@ -125,6 +131,71 @@ def parse_record_meta(path: Path) -> dict:
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(f"characterization-summary generator: {message}")
+
+
+def collect_area():
+    par_path = REPO_ROOT / "layout/logic_tile.par.json"
+    def_path = REPO_ROOT / "layout/logic_tile.def"
+    report = load_json(par_path)
+    # A comment or quoted property value may contain text that looks like a ROW.
+    layout = re.sub(
+        r'"(?:\\.|[^"\\])*"|(?<!\S)#.*',
+        lambda match: '""' if match[0].startswith('"') else "",
+        def_path.read_text(),
+    )
+    units = re.search(r"^UNITS\s+DISTANCE\s+MICRONS\s+(\d+)\s*;", layout, re.MULTILINE)
+    require(units is not None and int(units[1]) > 0, f"{def_path}: missing or invalid distance units")
+    dbu_per_um = int(units[1])
+    die = re.search(
+        r"^DIEAREA\s*\(\s*(-?\d+)\s+(-?\d+)\s*\)\s*\(\s*(-?\d+)\s+(-?\d+)\s*\)\s*;",
+        layout, re.MULTILINE,
+    )
+    require(die is not None, f"{def_path}: expected a rectangular DIEAREA")
+    x0, y0, x1, y1 = map(int, die.groups())
+    require(x1 > x0 and y1 > y0, f"{def_path}: empty or inverted DIEAREA")
+
+    # The DEF names the placement site. sky130_fd_sc_hd__nom.tlef defines
+    # unithd as 0.46 by 2.72 µm. Check for a filled rectangle of these sites
+    # so a gap between surviving rows cannot be mistaken for site height.
+    site_width = round(0.46 * dbu_per_um)
+    site_height = round(2.72 * dbu_per_um)
+    row_shapes = set()
+    row_origins_y = []
+    # Select by the ROW keyword before validating the entire statement.
+    # DEF statements can be indented, wrapped, or share a line after a ';'.
+    statements = re.findall(
+        r"(?:^|(?<=;))[ \t]*(ROW\b[^;]*;?)", layout, re.MULTILINE | re.IGNORECASE
+    )
+    for statement in statements:
+        row = re.fullmatch(
+            r"ROW\s+\S+\s+unithd\s+(-?\d+)\s+(-?\d+)\s+(?:N|FS|S|FN)\s+"
+            r"DO\s+(\d+)\s+BY\s+1\s+STEP\s+(\d+)\s+0\s*;", statement,
+        )
+        require(row is not None, f"{def_path}: unsupported placement row: {statement}")
+        x, y, sites, site_pitch = map(int, row.groups())
+        row_shapes.add((x, sites, site_pitch))
+        row_origins_y.append(y)
+    require(len(row_shapes) == 1,
+            f"{def_path}: expected aligned placement rows of equal width")
+    _, sites, site_pitch = row_shapes.pop()
+    first_y = min(row_origins_y)
+    require(
+        sites > 0 and site_pitch == site_width
+        and all(y == first_y + i * site_height for i, y in enumerate(sorted(row_origins_y))),
+        f"{def_path}: expected contiguous unithd placement rows and sites",
+    )
+
+    for key, area_dbu2 in (
+        ("die_area_um2", (x1 - x0) * (y1 - y0)),
+        ("core_area_um2", sites * site_width * len(row_origins_y) * site_height),
+    ):
+        expected = round(area_dbu2 / dbu_per_um**2, 2)
+        require(report.get(key) == expected,
+                f"{par_path}: {key} is {report.get(key)!r}, expected {expected} from {def_path}")
+    return {
+        "path": par_path, "def_path": def_path,
+        "die": report["die_area_um2"], "core": report["core_area_um2"],
+    }
 
 
 def collect_drc():
@@ -280,43 +351,39 @@ def collect_sta_sweep():
     binding = per_corner[binding_corner]
     fastest = per_corner[fastest_corner]
 
-    # The multi-corner envelope cited for T1 item 5 (issue #68): exactly the
-    # committed corner set, every entry constrained with non-negative
-    # setup/hold, and every entry identical to its per-corner SPEF report on
-    # the published numbers -- so the citation and the sweep this summary
-    # aggregates cannot disagree. (flow/sta_envelope_check.py is the full
-    # gate; this is the subset the summary itself depends on.)
+    # Use the item-5 gate for corner coverage, the reference clock period,
+    # and agreement with the individual SPEF runs on timing and power.
     envelope = load_json(STA_ENVELOPE_PATH)
     require(
         meta.get("multi_corner_envelope") == rel(STA_ENVELOPE_PATH),
         "STA record does not name the multi-corner envelope it produced",
     )
-    entries = envelope.get("corners") or []
-    names = [e.get("corner") for e in entries]
-    require(
-        sorted(names) == corner_dirs and len(names) == len(set(names)),
-        "multi-corner envelope's corner set differs from the per-corner reports",
-    )
+    failures = sta_envelope_check.check(envelope, cross_check_dir=CORNERS_DIR)
+    require(not failures, "\n".join(failures))
+    require(envelope.get("clock_mode") == "ideal", "STA envelope must report an ideal clock")
+    entries = sorted(envelope["corners"], key=lambda entry: entry["corner"])
+    default_power_basis = {
+        "activity_source": "engine_default", "activity": None, "duty": None,
+        "parasitics": "spef_annotated",
+    }
+    outputs = [f"out[{i}]" for i in range(4)]
     for entry in entries:
         corner = entry["corner"]
+        power = entry.get("estimated_power_mw")
         require(
-            entry.get("timing_status") == "constrained",
-            f"envelope {corner}: timing_status is not 'constrained'",
+            type(power) in (int, float) and math.isfinite(power) and power >= 0,
+            f"envelope {corner}: missing or invalid estimated_power_mw",
         )
+        require(entry.get("power_basis") == default_power_basis,
+                f"envelope {corner}: expected engine-default SPEF power_basis")
+        completeness = entry["constraint_completeness"]
+        endpoints = completeness["unconstrained_endpoints"]
         require(
-            entry["worst_slack_ns"] >= 0 and entry["worst_hold_slack_ns"] >= 0,
-            f"envelope {corner}: negative setup or hold slack",
+            completeness["status"] == "incomplete" and endpoints["status"] == "ok"
+            and endpoints["truncated"] is False and endpoints["count"] == len(outputs)
+            and sorted(endpoints["sample"]) == outputs,
+            f"envelope {corner}: expected all four output endpoints to be unconstrained",
         )
-        for key in ("worst_slack_ns", "worst_hold_slack_ns", "fmax_mhz", "timing_status"):
-            require(
-                entry.get(key) == per_corner[corner]["spef"].get(key),
-                f"envelope {corner}: {key} differs from corners/{corner}/spef.sta.json",
-            )
-    require(
-        envelope["provenance"]["input"]["content_hash"]
-        == binding["spef"]["provenance"]["input"]["content_hash"],
-        "envelope analysed a different DEF than the per-corner SPEF runs",
-    )
 
     return {
         "path": STA_RECORD_PATH,
@@ -335,6 +402,9 @@ def collect_sta_sweep():
         "fastest_fmax_spef": fastest["spef"]["fmax_mhz"],
         "envelope_path": STA_ENVELOPE_PATH,
         "envelope_corner_count": len(entries),
+        "entries": entries,
+        "unconstrained_outputs": outputs,
+        "clock_mode": envelope["clock_mode"],
         "envelope_input_hash": envelope["provenance"]["input"]["content_hash"],
         "klt_version": meta["provenance"]["klt_version"],
     }
@@ -561,7 +631,7 @@ def hash_prefix(content_hash: str) -> str:
     return content_hash[: len("sha256:") + 12]
 
 
-def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
+def render(drc, lvs, erc, area, sta, spec_row, sdf, fv) -> str:
     lines = []
     lines.append("<!-- GENERATED FILE -- do not hand-edit.")
     lines.append(
@@ -591,6 +661,12 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
     lines.append("")
     lines.append("| Evidence | Status | Source | Derived from |")
     lines.append("| --- | --- | --- | --- |")
+    lines.append(
+        "| BEL-only `logic_tile` area (excludes the composed tile and its switch matrix) "
+        f"| Die **{area['die']} µm²**, core **{area['core']} µm²** "
+        f"| {link(area['path'])} | Checked against the die outline and placement rows "
+        f"in {link(area['def_path'])} |"
+    )
     lines.append(
         f"| DRC | **{drc['status']}** ({drc['violation_count']} violations) "
         f"| {link(drc['path'])} "
@@ -762,12 +838,6 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         f"{sta['fastest_fmax_spef']}."
     )
     lines.append(
-        "- **Fmax caveat carried forward** (per the source record and ADR-0002): "
-        "`fmax_mhz` is a single-period `1/(T-WNS)` extrapolation, not a bisected "
-        "measurement -- the slacks above are the trustworthy numbers; no Fmax/MHz "
-        "figure is ratified anywhere in this repo."
-    )
-    lines.append(
         f"- **Source**: {link(sta['path'])}, harness "
         f"`{sta['harness']}`."
     )
@@ -775,6 +845,29 @@ def render(drc, lvs, erc, sta, spec_row, sdf, fv) -> str:
         f"- **Record / git revision**: `{sta['record_id']}`, produced at git revision "
         f"`{sta['git_revision']}`."
     )
+    lines.append("")
+
+    lines.append("### BEL-only power and Fmax by corner")
+    lines.append("")
+    lines.append(
+        "The STA envelope estimates power with SPEF-annotated parasitics and a "
+        f"{sta_envelope_check.CLOCK_PERIOD_NS:g} ns {sta['clock_mode']} clock. "
+        "It uses engine-default switching activity with no workload or simulation activity "
+        "input and no specified duty cycle. "
+        f"{link(sta['envelope_path'])}"
+    )
+    lines.append("")
+    outputs = ", ".join(f"`{name}`" for name in sta["unconstrained_outputs"])
+    lines.append(
+        "Fmax is an unratified, single-period `1/(T-WNS)` extrapolation from constrained paths. "
+        f"Every corner reports incomplete constraints with {len(sta['unconstrained_outputs'])} "
+        f"unconstrained output endpoints ({outputs})."
+    )
+    lines.append("")
+    lines.append("| Corner | Estimated power (mW) | Extrapolated Fmax (MHz) |")
+    lines.append("| --- | ---: | ---: |")
+    for entry in sta["entries"]:
+        lines.append(f"| `{entry['corner']}` | {entry['estimated_power_mw']} | {entry['fmax_mhz']} |")
     lines.append("")
 
     lines.append("## Ratified timing spec row")
@@ -882,12 +975,13 @@ def main() -> int:
     drc = collect_drc()
     lvs = collect_lvs()
     erc = collect_erc()
+    area = collect_area()
     sta = collect_sta_sweep()
     spec_row = collect_ratified_spec_row()
     sdf = collect_sdf_resim()
     fv = collect_fv_pair()
 
-    rendered = render(drc, lvs, erc, sta, spec_row, sdf, fv)
+    rendered = render(drc, lvs, erc, area, sta, spec_row, sdf, fv)
 
     if check_only:
         current = OUTPUT_PATH.read_text() if OUTPUT_PATH.exists() else ""
