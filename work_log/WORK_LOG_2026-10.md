@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-28
+
+- **PR #237**: build: attest T1 items 1, 9 and 10 with klt --attest inventories and CI drift checks
+- **Issue #236** (closed): T1 grading: attest items 1, 9 and 10 with klt signoff --attest inventories (each binding covers one file today)
+
 ### 2026-10-27
 
 - **PR #235**: refactor: share stream-generator scaffolding in flow/_stream_gen.py
