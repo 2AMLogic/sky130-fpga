@@ -137,7 +137,12 @@ def collect_area():
     par_path = REPO_ROOT / "layout/logic_tile.par.json"
     def_path = REPO_ROOT / "layout/logic_tile.def"
     report = load_json(par_path)
-    layout = def_path.read_text()
+    # A comment or quoted property value may contain text that looks like a ROW.
+    layout = re.sub(
+        r'"(?:\\.|[^"\\])*"|(?<!\S)#.*',
+        lambda match: '""' if match[0].startswith('"') else "",
+        def_path.read_text(),
+    )
     units = re.search(r"^UNITS\s+DISTANCE\s+MICRONS\s+(\d+)\s*;", layout, re.MULTILINE)
     require(units is not None and int(units[1]) > 0, f"{def_path}: missing or invalid distance units")
     dbu_per_um = int(units[1])
@@ -156,12 +161,17 @@ def collect_area():
     site_height = round(2.72 * dbu_per_um)
     row_shapes = set()
     row_origins_y = []
-    for line in re.findall(r"^ROW\b.*", layout, re.MULTILINE):
+    # Select by the ROW keyword before validating the entire statement.
+    # DEF statements can be indented, wrapped, or share a line after a ';'.
+    statements = re.findall(
+        r"(?:^|(?<=;))[ \t]*(ROW\b[^;]*;?)", layout, re.MULTILINE | re.IGNORECASE
+    )
+    for statement in statements:
         row = re.fullmatch(
             r"ROW\s+\S+\s+unithd\s+(-?\d+)\s+(-?\d+)\s+(?:N|FS|S|FN)\s+"
-            r"DO\s+(\d+)\s+BY\s+1\s+STEP\s+(\d+)\s+0\s*;\s*", line,
+            r"DO\s+(\d+)\s+BY\s+1\s+STEP\s+(\d+)\s+0\s*;", statement,
         )
-        require(row is not None, f"{def_path}: unsupported placement row: {line}")
+        require(row is not None, f"{def_path}: unsupported placement row: {statement}")
         x, y, sites, site_pitch = map(int, row.groups())
         row_shapes.add((x, sites, site_pitch))
         row_origins_y.append(y)
